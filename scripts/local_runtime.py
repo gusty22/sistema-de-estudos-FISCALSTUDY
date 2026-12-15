@@ -177,6 +177,8 @@ def prepare(cfg, install_frontend=False):
     root = Path(cfg['codeRoot'])
     env = isolated_env(cfg)
     if install_frontend:
+        if free_space(cfg['dependenciesDir']) < 384 * MIB:
+            raise RuntimeError('Instalação frontend requer 384 MiB livres para dependências, cache e reserva. Nada foi instalado.')
         deps = Path(cfg['dependenciesDir'])
         for name in ['package.json','package-lock.json']:
             shutil.copyfile(root/'frontend'/name, deps/name)
