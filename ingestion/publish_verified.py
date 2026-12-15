@@ -31,7 +31,7 @@ DEFAULT_OPERATIONAL_DB = os.environ.get("FISCALSTUDY_OPERATIONAL_DB") or (
 DEFAULT_STAGING_DB = os.environ.get("FISCALSTUDY_STAGING_DB") or (
     os.path.join(_DATA_DIR, "staging.db") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "staging.db")
 )
-DEFAULT_BACKUP_DIR = os.path.join(_DATA_DIR, "backups") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "backups")
+DEFAULT_BACKUP_DIR = os.environ.get("FISCALSTUDY_BACKUP_DIR") or (os.path.join(_DATA_DIR, "backups") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "backups"))
 
 
 def create_physical_backup(db_path: str, backup_dir: str) -> str:
@@ -245,6 +245,10 @@ def publish_questions(
             for m in staging_mats:
                 m_id = m["id"]
                 if m_id not in saved_mat_ids:
+                    existing_material = op_conn.execute("SELECT tipo,titulo,conteudo_texto,media_path,pagina_inicio,pagina_fim,coordenadas_json FROM support_materials WHERE id=?", (m_id,)).fetchone()
+                    material_values = tuple(m[key] for key in ['tipo','titulo','conteudo_texto','media_path','pagina_inicio','pagina_fim','coordenadas_json'])
+                    if existing_material is not None and tuple(existing_material) != material_values:
+                        raise RuntimeError(f"Publication conflict: material {m_id} already exists with different content")
                     op_conn.execute(
                         insert_mat_sql,
                         (

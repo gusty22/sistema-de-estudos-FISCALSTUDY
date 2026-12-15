@@ -79,6 +79,19 @@ class PublicationIntegrityTest(unittest.TestCase):
         self.assertEqual(0, self.scalar("SELECT COUNT(*) FROM questions"))
         self.assertEqual(0, self.scalar("SELECT COUNT(*) FROM event_store"))
 
+    def test_changed_material_cannot_rewrite_published_evidence(self):
+        with closing(sqlite3.connect(self.staging_db)) as connection, connection:
+            doc=connection.execute("SELECT document_id FROM staging_questions WHERE id='stg_q_01'").fetchone()[0]
+            connection.execute("INSERT INTO staging_support_materials(id,document_id,tipo,conteudo_texto) VALUES('m1',?,'TEXTO','Original evidence')",(doc,))
+            connection.execute("INSERT INTO staging_question_support_materials(question_id,material_id) VALUES('stg_q_01','m1')")
+        self.publish()
+        with closing(sqlite3.connect(self.staging_db)) as connection, connection:
+            connection.execute("UPDATE staging_support_materials SET conteudo_texto='Replacement' WHERE id='m1'")
+        with self.assertRaisesRegex(RuntimeError,'conflict'):
+            self.publish()
+        self.assertEqual('Original evidence',self.scalar("SELECT conteudo_texto FROM support_materials WHERE id='m1'"))
+        self.assertEqual(1,self.scalar("SELECT COUNT(*) FROM event_store"))
+
 
 if __name__ == "__main__":
     unittest.main()
