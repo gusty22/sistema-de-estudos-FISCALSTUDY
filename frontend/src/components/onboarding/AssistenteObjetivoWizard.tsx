@@ -417,6 +417,9 @@ export default function AssistenteObjetivoWizard({
       }
 
       setCreatedConcursoCache(null);
+      setIsSubmitting(false);
+      setSubmitError(null);
+      setCurrentStepIndex(0);
       if (onObjectiveCreated) onObjectiveCreated(createdConcurso);
       if (onConcursoCreated) onConcursoCreated(createdConcurso);
       onClose();
@@ -575,6 +578,9 @@ export default function AssistenteObjetivoWizard({
       );
       if (!confirmed) return;
     }
+    setCreatedConcursoCache(null);
+    setSubmitError(null);
+    setIsSubmitting(false);
     setCurrentStepIndex(0);
     setCurriculumStatus('ESTRUTURALMENTE_VALIDO');
     onClose();
