@@ -10,6 +10,34 @@ const handler = stripTypeScriptTypes(source.slice(start, source.indexOf('\n  };'
 const helper = new URL('../src/utils/contestCreation.ts', import.meta.url);
 const operation = existsSync(helper) ? await import(helper.href) : {};
 
+test('independent creations with identical metadata keep distinct operation identities', async () => {
+  const originalFetch = globalThis.fetch;
+  const ids = [];
+  globalThis.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    ids.push(body.id);
+    return Response.json(body);
+  };
+  try {
+    const payload = { nome: 'Synthetic', orgao: 'Tribunal' };
+    await operation.createOrRecoverContest(payload, { current: null }, { topics: ['A'] });
+    await operation.createOrRecoverContest(payload, { current: null }, { topics: ['B'] });
+    assert.notEqual(ids[0], ids[1]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('pending creation freezes metadata and curriculum rather than silently adopting edits', async () => {
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  const intent = { current: null };
+  globalThis.fetch = async () => { requests++; throw new TypeError('lost response'); };
+  try {
+    await assert.rejects(operation.createOrRecoverContest({ nome: 'A' }, intent, { topics: ['A'] }));
+    await assert.rejects(operation.createOrRecoverContest({ nome: 'A' }, intent, { topics: ['B'] }), /pendente/);
+    assert.equal(requests, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('wizard reconciles a lost creation response and backend 409 without duplicate contests', async () => {
   const originalFetch = globalThis.fetch;
   const records = new Map();

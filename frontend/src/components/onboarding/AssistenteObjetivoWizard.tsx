@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { useModalA11y } from '../../utils/accessibility';
 import {
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
 import type { ConcursoItem } from '../concursos/MeusConcursos';
 import { normalizeCurriculum } from './curriculumNormalizer';
 import { createOrRecoverContest } from '../../utils/contestCreation';
+import type { ContestCreationOperation } from '../../utils/contestCreation';
 import './AssistenteObjetivoWizard.css';
 
 // ============================================================================
@@ -221,7 +222,6 @@ export default function AssistenteObjetivoWizard({
   // Loading de submissão
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [createdConcursoCache, setCreatedConcursoCache] = useState<ConcursoItem | null>(null);
 
 
   // Helpers de Árvore Curricular
@@ -289,6 +289,7 @@ export default function AssistenteObjetivoWizard({
   };
 
   // Submissão Final do Planejamento
+  const creationOperationRef = useRef<ContestCreationOperation['current']>(null);
   const handleFinalizePlan = async () => {
     setIsSubmitting(true);
     setSubmitError(null);
@@ -307,11 +308,7 @@ export default function AssistenteObjetivoWizard({
     };
 
     try {
-      let createdConcurso = createdConcursoCache;
-      if (!createdConcurso) {
-        createdConcurso = await createOrRecoverContest(payload);
-        setCreatedConcursoCache(createdConcurso);
-      }
+      const createdConcurso = await createOrRecoverContest(payload, creationOperationRef, { curriculumTree, routineDays });
 
       // Persistir estrutura curricular importada/editada no backend
       if (curriculumTree.length > 0) {
@@ -407,7 +404,7 @@ export default function AssistenteObjetivoWizard({
         throw new Error(`Objetivo e edital salvos, mas falhou ao salvar a rotina (${routineRes.status})${errText ? ': ' + errText : '.'}`);
       }
 
-      setCreatedConcursoCache(null);
+      creationOperationRef.current = null;
       setIsSubmitting(false);
       setSubmitError(null);
       setCurrentStepIndex(0);

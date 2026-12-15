@@ -11,6 +11,20 @@ class PublicationIntegrityTest(unittest.TestCase):
     setUp = TestCompleteIngestionLifecycle.setUp
     tearDown = TestCompleteIngestionLifecycle.tearDown
 
+    def test_receipt_is_stable_when_equal_sort_keys_have_reversed_storage_order(self):
+        with closing(sqlite3.connect(self.staging_db)) as connection, connection:
+            columns = [r[1] for r in connection.execute('PRAGMA table_info(staging_questions)')]
+            original = list(connection.execute('SELECT * FROM staging_questions').fetchone())
+            original[columns.index('id')] = 'stg_q_02'
+            connection.execute('INSERT INTO staging_questions VALUES ('+','.join('?' for _ in columns)+')', original)
+        first = self.publish()
+        with closing(sqlite3.connect(self.staging_db)) as connection, connection:
+            rows = connection.execute('SELECT * FROM staging_questions ORDER BY id DESC').fetchall()
+            connection.execute('DELETE FROM staging_questions')
+            connection.executemany('INSERT INTO staging_questions VALUES ('+','.join('?' for _ in columns)+')', rows)
+        self.assertEqual(first, self.publish())
+        self.assertEqual(1, self.scalar("SELECT COUNT(*) FROM event_store WHERE event_type='IMPORT_RECEIVED'"))
+
     def publish(self):
         return publish_questions(self.staging_db, self.operational_db, self.backup_dir, file_id="file_01")
 

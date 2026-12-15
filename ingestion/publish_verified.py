@@ -93,7 +93,7 @@ def publish_questions(
             sql += " AND f.id = ?"
             params.append(file_id)
 
-        sql += " ORDER BY f.ano DESC, f.banca ASC, q.numero_original ASC"
+        sql += " ORDER BY f.ano DESC, f.banca ASC, q.numero_original ASC, f.id ASC, q.id ASC"
         cur = s_conn.execute(sql, params)
         staging_rows = cur.fetchall()
 

@@ -1,10 +1,18 @@
 import type { ConcursoItem } from '../components/concursos/MeusConcursos';
 
-/** Stable request identity allows reconciliation after a committed POST loses its response. */
-export async function createOrRecoverContest(payload: Record<string, unknown>): Promise<ConcursoItem> {
-  const canonical = JSON.stringify(Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b))));
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
-  const id = 'concurso-v1-' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+export interface ContestCreationOperation {
+  current: { id: string; canonical: string; result?: ConcursoItem } | null;
+}
+
+/** Identity belongs to a frozen operation, never to reusable contest metadata. */
+export async function createOrRecoverContest(payload: Record<string, unknown>, operation: ContestCreationOperation, plan: unknown): Promise<ConcursoItem> {
+  const canonical = JSON.stringify({ payload, plan });
+  if (!operation.current) operation.current = { id: 'concurso-' + crypto.randomUUID(), canonical };
+  if (operation.current.canonical !== canonical) {
+    throw new Error('Existe um cadastro pendente com outro conteúdo. Retome o conteúdo original antes de tentar novamente.');
+  }
+  if (operation.current.result) return operation.current.result;
+  const id = operation.current.id;
   const response = await fetch('/api/v1/concursos', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, id })
   });
@@ -13,12 +21,16 @@ export async function createOrRecoverContest(payload: Record<string, unknown>): 
     if (existing.ok) {
       const record = await existing.json();
       if (record.id === id && Object.entries(payload).every(([key, value]) =>
-        (record[key] ?? null) === (value ?? null))) return record as ConcursoItem;
+        (record[key] ?? null) === (value ?? null))) {
+          operation.current.result = record as ConcursoItem;
+          return operation.current.result;
+        }
     }
     throw new Error('Conflito ao cadastrar objetivo. O registro existente difere desta solicitação.');
   }
   if (!response.ok) throw new Error(`Falha ao cadastrar o objetivo no servidor (${response.status}).`);
   const record = await response.json();
   if (record.id !== id) throw new Error('O servidor retornou uma identidade de objetivo inesperada.');
-  return record as ConcursoItem;
+  operation.current.result = record as ConcursoItem;
+  return operation.current.result;
 }
