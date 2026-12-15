@@ -61,7 +61,7 @@ public class EditalPostEditalAndEditingIntegrationTest {
     @Test
     @DisplayName("Deve permitir editar metadados do edital existente")
     public void testUpdateEditalMetadata() throws Exception {
-        Edital edital = new Edital("edital-test-1", testConcursoId, "Edital Anterior 2018", "1.0", "PRE_EDITAL_ANTERIOR", "edital_2018.pdf");
+        Edital edital = new Edital("edital-test-" + UUID.randomUUID(), testConcursoId, "Edital Anterior 2018", "1.0", "PRE_EDITAL_ANTERIOR", "edital_2018.pdf");
         editalRepository.saveEdital(edital);
 
         Edital update = new Edital();

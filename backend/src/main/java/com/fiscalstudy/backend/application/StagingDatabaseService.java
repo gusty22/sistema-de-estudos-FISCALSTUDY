@@ -496,13 +496,10 @@ public class StagingDatabaseService {
         }
 
         // Executar render_page.py
-        Path renderScript = Paths.get("ingestion", "render_page.py").toAbsolutePath().normalize();
-        if (!Files.exists(renderScript)) {
-            renderScript = Paths.get("..", "ingestion", "render_page.py").toAbsolutePath().normalize();
-        }
+        Path renderScript = paths.projectRoot().resolve("ingestion/render_page.py");
 
         ProcessBuilder pb = new ProcessBuilder(
-                "py",
+                pythonExecutable,
                 renderScript.toString(),
                 "--pdf", pdfPath.toString(),
                 "--page", String.valueOf(pageNum),
@@ -541,13 +538,10 @@ public class StagingDatabaseService {
             return Files.readAllBytes(cachedFile);
         }
 
-        Path renderScript = Paths.get("ingestion", "render_page.py").toAbsolutePath().normalize();
-        if (!Files.exists(renderScript)) {
-            renderScript = Paths.get("..", "ingestion", "render_page.py").toAbsolutePath().normalize();
-        }
+        Path renderScript = paths.projectRoot().resolve("ingestion/render_page.py");
 
         ProcessBuilder pb = new ProcessBuilder(
-                "py",
+                pythonExecutable,
                 renderScript.toString(),
                 "--pdf", pdfPath.toString(),
                 "--page", String.valueOf(pageNum),

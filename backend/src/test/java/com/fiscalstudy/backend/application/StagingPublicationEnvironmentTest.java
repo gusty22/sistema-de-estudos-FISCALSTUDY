@@ -25,6 +25,22 @@ class StagingPublicationEnvironmentTest {
         registry.add("fiscalstudy.python-executable",()->System.getenv().getOrDefault("FISCALSTUDY_PYTHON","python"));
     }
     @Autowired StagingDatabaseService service;
+    @Test void evidenceRendererUsesConfiguredProjectAndPython() throws Exception {
+        var file=service.createManualStagingFile(Map.of("filename","synthetic-render.pdf"));
+        Path pdf=DATA.resolve("materials").resolve(file.getRelPath());
+        Files.createDirectories(pdf.getParent());
+        Files.writeString(pdf,"synthetic renderer input");
+        Path script=DATA.resolve("project/ingestion/render_page.py");
+        Files.createDirectories(script.getParent());
+        Files.writeString(script,"""
+                import argparse,pathlib
+                p=argparse.ArgumentParser()
+                for name in ['pdf','page','output','dpi']: p.add_argument('--'+name,required=True)
+                a=p.parse_args()
+                pathlib.Path(a.output).write_bytes(b'synthetic-rendered-image')
+                """);
+        assertArrayEquals("synthetic-rendered-image".getBytes(),service.renderPageImageForFile(file.getId(),1));
+    }
     @Test void publicationUsesConfiguredExecutableAndExplicitPathsRatherThanWorkingDirectory() throws Exception {
         Path script=DATA.resolve("project/ingestion/publish_verified.py");
         Files.createDirectories(script.getParent());
