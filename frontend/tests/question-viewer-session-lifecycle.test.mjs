@@ -568,3 +568,29 @@ test('FS-01C (Gate Final 2): Journal corrompido bloqueia cancelamento silencioso
   executeConsciousDiscard(sessionId);
   assert.equal(globalThis.sessionStorage.getItem(prefix + sessionId), null);
 });
+
+test('executeEndSession: preserva resumo zerado do backend quando totalAnswered === 0 e history está vazio', async () => {
+  const result = await executeEndSession({
+    sessionId: 'qv-empty-summary',
+    history: [],
+    fetchFn: async (url) => {
+      if (String(url).includes('/end')) {
+        return jsonResponse({ status: 'ENDED' }, 200);
+      }
+      return jsonResponse({
+        totalAnswered: 0,
+        correctCount: 0,
+        accuracy: 0,
+        averageTimeMs: 0,
+        overconfidenceCount: 0
+      }, 200);
+    },
+    sessionStore: globalThis.sessionStorage,
+    localStore: globalThis.localStorage
+  });
+
+  assert.equal(result.ended, true);
+  assert.ok(result.summary !== null, 'Summary não pode ser null quando backend retorna totalAnswered === 0');
+  assert.equal(result.summary.totalAnswered, 0);
+  assert.equal(result.summary.accuracy, 0);
+});

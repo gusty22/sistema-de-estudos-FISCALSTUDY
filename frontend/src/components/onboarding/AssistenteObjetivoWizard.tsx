@@ -316,6 +316,84 @@ export default function AssistenteObjetivoWizard({
       }
 
       const createdConcurso: ConcursoItem = await res.json();
+
+      // Persistir estrutura curricular importada/editada no backend
+      if (curriculumTree.length > 0) {
+        const flattenTopics = (nodes: CurriculumNode[] | undefined) => {
+          const topics: Array<{ id: string; nome: string; ordem: number; subtopicos: Array<{ id: string; nome: string; ordem: number }> }> = [];
+          const walk = (items: CurriculumNode[] | undefined) => {
+            if (!items) return;
+            for (const item of items) {
+              if (item.level === 'UNIDADE') {
+                walk(item.children);
+              } else {
+                topics.push({
+                  id: item.id,
+                  nome: item.title,
+                  ordem: topics.length,
+                  subtopicos: (item.children || []).map((sub, sIdx) => ({
+                    id: sub.id,
+                    nome: sub.title,
+                    ordem: sIdx
+                  }))
+                });
+              }
+            }
+          };
+          walk(nodes);
+          return topics;
+        };
+
+        const editalPayload = {
+          payload: {
+            materias: curriculumTree.map((disc, dIdx) => ({
+              id: disc.id,
+              nome: disc.title,
+              ordem: dIdx,
+              topicos: flattenTopics(disc.children)
+            })),
+            versao: '1.0',
+            docOrigem: objectiveForm.fonteOficial || 'Assistente de Objetivo',
+            tipo: objectiveForm.dataTipo === 'OFICIAL' ? 'OFICIAL' : 'PRE_EDITAL'
+          },
+          confirmadoHumano: curriculumStatus === 'REVISADO_PELO_USUARIO' || curriculumStatus === 'CONFERIDO_CONTRA_FONTE',
+          procedenciaStatus: 'STRUCTURE_HUMAN_REVIEWED',
+          versao: '1.0',
+          tipo: objectiveForm.dataTipo === 'OFICIAL' ? 'OFICIAL' : 'PRE_EDITAL',
+          titulo: `Edital ${objectiveForm.nome}`,
+          overwrite: true,
+          dataProva: objectiveForm.dataAvaliacao || null,
+          linkEdital: objectiveForm.fonteOficial || null
+        };
+
+        const editalRes = await fetch(`/api/v1/concursos/${encodeURIComponent(createdConcurso.id)}/edital/import-json`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(editalPayload)
+        });
+
+        if (!editalRes.ok) {
+          const errText = await editalRes.text().catch(() => '');
+          throw new Error(`Objetivo criado, mas falhou ao salvar o edital no servidor (${editalRes.status})${errText ? ': ' + errText : '.'}`);
+        }
+      }
+
+      // Persistir rotina configurada no wizard
+      const activeDays = routineDays.filter((d) => d.hours > 0);
+      if (activeDays.length > 0) {
+        await fetch(`/api/v1/routine/import-json?concursoId=${encodeURIComponent(createdConcurso.id)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            weeklyHours: weeklyHoursTotal,
+            days: activeDays.map((d) => ({
+              dayOfWeek: d.id,
+              hours: d.hours
+            }))
+          })
+        }).catch(() => {});
+      }
+
       if (onObjectiveCreated) onObjectiveCreated(createdConcurso);
       if (onConcursoCreated) onConcursoCreated(createdConcurso);
       onClose();
@@ -505,10 +583,8 @@ export default function AssistenteObjetivoWizard({
                     : ''
                 }`}
               >
-                {idx < currentStepIndex ? (
+                {idx < currentStepIndex && (
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                ) : (
-                  <span>{idx + 1}.</span>
                 )}
                 <span>{s.label}</span>
               </div>
@@ -547,6 +623,31 @@ export default function AssistenteObjetivoWizard({
                   Uma unidade de planejamento independente. Pode ser um concurso fiscal,
                   certificação, vestibular ou disciplina livre.
                 </p>
+                <div style={{ marginTop: '0.75rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="wizard-btn-secondary"
+                    onClick={() =>
+                      setObjectiveForm((prev) => ({
+                        ...prev,
+                        nome: 'TJMG — Preparação Pré-Edital',
+                        tipo: 'CONCURSO',
+                        instituicao: 'Tribunal de Justiça de Minas Gerais (TJMG)',
+                        cargo: 'Técnico Judiciário / Oficial Judiciário',
+                        banca: 'A definir (histórico: IBFC / Consulplan)',
+                        dataTipo: 'ESTIMADA',
+                        fonteOficial: 'https://www.tjmg.jus.br/',
+                        descricao:
+                          'Cadastro preliminar pré-edital para estudos diários direcionados ao TJMG, com proveniência histórica rastreável e atualização prevista após publicação oficial.'
+                      }))
+                    }
+                  >
+                    ⚖️ Preencher Pré-Edital TJMG (Histórico)
+                  </button>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--calm-text-muted, #64748b)' }}>
+                    Não presume edital publicado; importe a estrutura curricular no passo seguinte.
+                  </span>
+                </div>
               </div>
 
               <div className="wizard-form-grid two-cols">

@@ -181,7 +181,8 @@ export default function PlanejamentoAdaptativo({
   );
 
   const isOverloaded = totalTime > disponibilidadeMinutos;
-  const isComplete = queue.length === 0;
+  const noTopicsInEdital = planData?.statusPlanejador === 'SEM_TOPICOS_EDITAL';
+  const isComplete = queue.length === 0 && !noTopicsInEdital;
 
   // Render do Modal de Consequência Cognitiva
   const renderPostponeModal = () => {
@@ -358,6 +359,8 @@ export default function PlanejamentoAdaptativo({
               <div className="planning-metric-value" style={{ fontSize: '1.15rem' }}>
                 {isRecalculating
                   ? 'Otimizando rota...'
+                  : noTopicsInEdital
+                  ? 'Edital sem tópicos'
                   : isOverloaded
                   ? 'Sobrecarga de tempo'
                   : isComplete
@@ -367,6 +370,8 @@ export default function PlanejamentoAdaptativo({
               <div className="planning-metric-subtext">
                 {isRecalculating
                   ? 'Recalculando prioridades...'
+                  : noTopicsInEdital
+                  ? (planData?.statusMensagem || 'Importe ou revise o edital antes de gerar o plano.')
                   : isOverloaded
                   ? `Excede em ${totalTime - disponibilidadeMinutos} min o limite de hoje (${disponibilidadeMinutos} min)`
                   : isComplete

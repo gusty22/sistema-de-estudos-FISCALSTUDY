@@ -132,9 +132,22 @@ export async function executeEndSession(options: EndSessionOptions): Promise<End
   }
 
   // 3. Fallback de Reconciliação Cognitiva se o resumo do servidor não estiver pronto
-  if (!summaryData || summaryData.totalAnswered === 0) {
-    summaryData = reconcileCognitiveSummary(history);
-    reconciledCognitively = true;
+  if (!summaryData || (summaryData.totalAnswered === 0 && history.length > 0)) {
+    const reconciled = reconcileCognitiveSummary(history);
+    if (reconciled) {
+      summaryData = reconciled;
+      reconciledCognitively = true;
+    } else if (!summaryData) {
+      summaryData = {
+        totalAnswered: 0,
+        correctCount: 0,
+        accuracy: 0,
+        averageTimeMs: 0,
+        overconfidenceCount: 0,
+        concursoScore: 0,
+        anuladasCount: 0
+      };
+    }
   }
 
   // 4. APENAS APÓS CONFIRMAÇÃO DA API: expurga identificadores do storage

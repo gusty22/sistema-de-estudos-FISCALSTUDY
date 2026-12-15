@@ -224,10 +224,10 @@ export default function MeusConcursos({
 
       {/* Grid de Objetivos */}
       <div className="goals-grid">
-        {concursos.map((goal, idx) => {
+        {concursos.map((goal) => {
           const isActiveConcursoGlobal = goal.id === activeConcursoId;
           const isPaused = goal.status === 'ARCHIVED' || goal.status === 'PAUSED';
-          const estimatedProgress = Math.min(85, Math.max(15, 20 + (idx * 22) % 65));
+          const questionsAvailable = goal.availableQuestionsCount ?? 0;
 
           return (
             <div
@@ -262,13 +262,13 @@ export default function MeusConcursos({
 
                 <div className="goals-progress-section">
                   <div className="goals-progress-header">
-                    <span style={{ color: 'var(--calm-text-muted)' }}>Cobertura do Edital</span>
-                    <span>{estimatedProgress}%</span>
+                    <span style={{ color: 'var(--calm-text-muted)' }}>Questões Disponíveis</span>
+                    <span>{questionsAvailable}</span>
                   </div>
                   <div className="goals-progress-track">
                     <div
                       className="goals-progress-bar"
-                      style={{ width: `${estimatedProgress}%` }}
+                      style={{ width: `${questionsAvailable > 0 ? Math.min(100, questionsAvailable) : 0}%` }}
                     />
                   </div>
                 </div>
