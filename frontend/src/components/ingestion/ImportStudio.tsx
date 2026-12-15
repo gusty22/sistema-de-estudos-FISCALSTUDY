@@ -325,8 +325,7 @@ export default function ImportStudio() {
 
       const normalizedQuestions = filledList.map((q) => {
         const normQ = { ...q };
-        // Todas as provas que vamos fazer a auditoria devem ter gabarito status como PRELIMINAR
-        if (!normQ.gabaritoStatus || normQ.gabaritoStatus === 'DEFINITIVO' || normQ.gabaritoStatus === 'AUSENTE') {
+        if (!normQ.gabaritoStatus || normQ.gabaritoStatus === 'AUSENTE') {
           normQ.gabaritoStatus = 'PRELIMINAR';
         }
         // Se a questão possui textoApoio mas supportMaterial está nulo/indefinido, sintetiza
