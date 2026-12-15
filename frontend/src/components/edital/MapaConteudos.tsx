@@ -133,10 +133,14 @@ export default function MapaConteudos({
       const topics: Array<{ id: string; disciplina: string; assunto: string; subassunto?: string; peso?: number }> =
         Array.isArray(data) ? data : (data?.topicos || []);
       if (!topics || topics.length === 0) return false;
+      const scopedTopics = concursoId
+        ? topics.filter((t: any) => !t.concursoId || t.concursoId === concursoId)
+        : topics;
+      if (scopedTopics.length === 0) return false;
 
       const discMap = new Map<string, Map<string, SubtopicItem[]>>();
 
-      topics.forEach((t, idx) => {
+      scopedTopics.forEach((t, idx) => {
         const disc = t.disciplina || 'Conhecimentos Gerais';
         const top = t.assunto || 'Tópicos Gerais';
         const subTitle = t.subassunto || t.assunto;
@@ -213,19 +217,14 @@ export default function MapaConteudos({
       .then((res) => (res.ok ? res.json() : null))
       .then((data: any) => {
         const ok = parseAndSetTopics(data);
-        if (!ok && targetUrl !== '/api/v1/edital/topicos') {
-          // Fallback para a rota global de tópicos do edital
-          fetch('/api/v1/edital/topicos')
-            .then((res2) => (res2.ok ? res2.json() : null))
-            .then((data2) => parseAndSetTopics(data2))
-            .catch(() => {});
+        if (!ok) {
+          setMapData([]);
+          setSelectedNode(null);
         }
       })
       .catch(() => {
-        fetch('/api/v1/edital/topicos')
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => parseAndSetTopics(data))
-          .catch(() => {});
+        setMapData([]);
+        setSelectedNode(null);
       });
   }, [concursoId]);
 

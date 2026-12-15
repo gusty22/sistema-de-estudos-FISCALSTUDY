@@ -22,9 +22,14 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
-DEFAULT_OPERATIONAL_DB = os.path.join(ROOT_DIR, "db", "fiscalstudy.db")
-DEFAULT_STAGING_DB = os.path.join(ROOT_DIR, "db", "staging.db")
-DEFAULT_BACKUP_DIR = os.path.join(ROOT_DIR, "db", "backups")
+_DATA_DIR = os.environ.get("FISCALSTUDY_DATA_DIR", "").strip()
+DEFAULT_OPERATIONAL_DB = os.environ.get("FISCALSTUDY_OPERATIONAL_DB") or (
+    os.path.join(_DATA_DIR, "fiscalstudy.db") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "fiscalstudy.db")
+)
+DEFAULT_STAGING_DB = os.environ.get("FISCALSTUDY_STAGING_DB") or (
+    os.path.join(_DATA_DIR, "staging.db") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "staging.db")
+)
+DEFAULT_BACKUP_DIR = os.path.join(_DATA_DIR, "backups") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "backups")
 
 
 def create_physical_backup(db_path: str, backup_dir: str) -> str:
