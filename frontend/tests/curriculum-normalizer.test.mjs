@@ -370,3 +370,46 @@ test('curriculumNormalizer: preserva hierarquia de 4 níveis (DISCIPLINA -> UNID
   assert.equal(unidade?.children?.[0].level, 'TOPICO');
   assert.equal(unidade?.children?.[0].children?.[0].level, 'SUBTOPICO');
 });
+
+test('curriculumNormalizer: preserva JSON com cercas markdown internas, wrapper { nome, conteudos } e arrays mistos', () => {
+  const jsonWithInnerFence = JSON.stringify({
+    materias: [
+      {
+        nome: 'Informática',
+        descricao: 'Exemplo:\n```sql\nSELECT 1;\n```',
+        topicos: [{ nome: 'Banco de Dados' }]
+      }
+    ]
+  });
+  const resFence = normalizeCurriculum(jsonWithInnerFence);
+  assert.equal(resFence.success, true);
+  if (resFence.success) {
+    assert.equal(resFence.nodes[0].title, 'Informática');
+    assert.ok(resFence.nodes[0].description?.includes('SELECT 1;'));
+  }
+
+  const wrapperConteudos = {
+    nome: 'Edital TJMG',
+    conteudos: [
+      { nome: 'Português', topicos: [{ nome: 'Crase' }] },
+      { nome: 'Direito', topicos: [{ nome: 'Atos' }] }
+    ]
+  };
+  const resWrapper = normalizeCurriculum(wrapperConteudos);
+  assert.equal(resWrapper.success, true);
+  if (resWrapper.success) {
+    assert.equal(resWrapper.stats.disciplinesCount, 2);
+    assert.equal(resWrapper.nodes[0].title, 'Português');
+  }
+
+  const mixedArray = [
+    { disciplina: 'Português', topico: 'Crase' },
+    { nome: 'Matemática', topicos: [{ nome: 'Razão e Proporção' }] }
+  ];
+  const resMixed = normalizeCurriculum(mixedArray);
+  assert.equal(resMixed.success, true);
+  if (resMixed.success) {
+    assert.equal(resMixed.stats.disciplinesCount, 2);
+    assert.equal(resMixed.stats.topicsCount, 2);
+  }
+});

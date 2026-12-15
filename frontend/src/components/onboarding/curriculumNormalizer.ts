@@ -26,6 +26,9 @@ const VALID_LEVELS: ReadonlySet<string> = new Set([
  */
 export function cleanJsonString(input: string): string {
   const trimmed = input.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    return trimmed;
+  }
   const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   if (fencedMatch) {
     return fencedMatch[1].trim();
@@ -151,6 +154,13 @@ function groupTabularRows(rows: Record<string, unknown>[]): Record<string, unkno
         subtopicos: [] as Record<string, unknown>[]
       };
       targetTopics.set(topName, topicEntry);
+    } else {
+      if (!topicEntry.description && (row.description || row.descricao)) {
+        topicEntry.description = row.description ?? row.descricao;
+      }
+      if (!topicEntry.sourceText && (row.sourceText || row.fonte || row.referencia)) {
+        topicEntry.sourceText = row.sourceText ?? row.fonte ?? row.referencia;
+      }
     }
 
     const subName = String(row.subtopico ?? row.subtopic ?? row.subassunto ?? '').trim();
@@ -179,12 +189,16 @@ function groupTabularRows(rows: Record<string, unknown>[]): Record<string, unkno
   });
 }
 
+function normalizeArrayList(list: unknown[]): unknown[] {
+  const tabular = list.filter(isTabularRow);
+  if (tabular.length === 0) return list;
+  const nonTabular = list.filter((item) => !isTabularRow(item));
+  return [...groupTabularRows(tabular), ...nonTabular];
+}
+
 function extractRawList(data: unknown): unknown[] | null {
   if (Array.isArray(data)) {
-    if (data.length > 0 && data.some(isTabularRow)) {
-      return groupTabularRows(data.filter((r): r is Record<string, unknown> => !!r && typeof r === 'object'));
-    }
-    return data;
+    return normalizeArrayList(data);
   }
 
   if (typeof data !== 'object' || data === null) {
@@ -203,9 +217,7 @@ function extractRawList(data: unknown): unknown[] | null {
   const hasSingleDiscChildren =
     Array.isArray(obj.topicos) ||
     Array.isArray(obj.topics) ||
-    Array.isArray(obj.unidades) ||
-    Array.isArray(obj.children) ||
-    Array.isArray(obj.conteudos);
+    Array.isArray(obj.unidades);
 
   if (hasSingleDiscName && hasSingleDiscChildren) {
     return [obj];
@@ -228,11 +240,7 @@ function extractRawList(data: unknown): unknown[] | null {
 
   for (const key of candidateKeys) {
     if (Array.isArray(obj[key])) {
-      const list = obj[key] as unknown[];
-      if (list.length > 0 && list.some(isTabularRow)) {
-        return groupTabularRows(list.filter((r): r is Record<string, unknown> => !!r && typeof r === 'object'));
-      }
-      return list;
+      return normalizeArrayList(obj[key] as unknown[]);
     }
   }
 
@@ -264,11 +272,14 @@ function getChildBuckets(obj: Record<string, unknown>): { items: unknown[]; infe
       buckets.push({ items: arr, inferredLevel: 'TOPICO' });
     }
   }
-  const subArrays = [obj.subtopicos, obj.subtopics, obj.itens, obj.items];
+  const subArrays = [obj.subtopicos, obj.subtopics, obj.itens];
   for (const arr of subArrays) {
     if (Array.isArray(arr) && arr.length > 0) {
       buckets.push({ items: arr, inferredLevel: 'SUBTOPICO' });
     }
+  }
+  if (Array.isArray(obj.items) && obj.items.length > 0) {
+    buckets.push({ items: obj.items });
   }
   return buckets;
 }
