@@ -16,23 +16,41 @@ A arquitetura do FiscalStudy foi desenhada para garantir escalabilidade e rastre
 ## Instruções de Uso
 
 ### Pré-requisitos
-- Java 21+
-- Node.js 20+
+- JDK 17 (o `pom.xml` compila para Java 17; conferir `JAVA_HOME`, não apenas `java` no PATH)
+- Node.js 20.19+ na linha 20, ou 22.12+ (requisito do Vite/plugin React/oxlint no lockfile)
 - Python 3.12+
-- Maven
+- Maven (ou wrapper `backend/mvnw.cmd`; o launcher offline exige Maven e dependências já em cache)
+- R/Rscript e bibliotecas indicadas em `analytics-engine/` para as integrações analíticas; SQLite é fornecido pelo driver JDBC/Python, sem exigir CLI separado
 
-### Subindo o Backend (API)
-```bash
-cd backend/fiscalstudy-api
-mvn clean install
-mvn spring-boot:run
+### Homologação isolada (PowerShell, na raiz do repositório)
+
+Use somente dados sintéticos. O perfil `isolated` fixa origem `AUTOMATED_TEST`, bind em loopback, Anki desligado e bases em um novo diretório `target/isolated-runs/` a cada execução. Não utiliza `db/`, reservado ao ambiente pessoal. Mantenha a janela aberta:
+
+```powershell
+node scripts/validate-backend.cjs -version
+./scripts/start-isolated.ps1 -Port 18080
 ```
-A API ficará disponível em `http://localhost:8080`.
+
+O launcher é offline e não instala ferramentas. Se faltarem dependências, use o Maven existente com JDK 17 para `mvn -f backend/pom.xml test-compile` antes de repetir. Falhas de escrita em OneDrive/permissões precisam ser resolvidas no ambiente; não redirecione a homologação para a base pessoal.
 
 ### Subindo o Frontend (Aplicação Web)
-```bash
-cd frontend/fiscalstudy-web
-npm install
-npm run dev
+Em outra janela, na raiz:
+
+```powershell
+npm --prefix frontend ci --ignore-scripts
+node scripts/start-isolated-frontend.mjs 18080 15173
 ```
-O Frontend ficará disponível na porta configurada pelo Vite (ex: `http://localhost:5173`).
+
+Acesse `http://127.0.0.1:15173`. Esse launcher aplica o proxy `/api` para `127.0.0.1:18080` somente nessa instância e recusa porta de interface ocupada. Se mudar a porta backend, passe o mesmo número nos dois comandos. O `npm run dev` convencional continua apontando para 8080; não o use para homologar um backend isolado em 18080.
+
+### Verificação
+
+```powershell
+node scripts/validate-backend.cjs test-compile test
+npm --prefix frontend test
+npm --prefix frontend run build
+npm --prefix frontend run lint
+node --test scripts/test_isolated_frontend.mjs
+```
+
+Os testes backend usam configurações sintéticas próprias, separadas de `db/` e das execuções isoladas. Resultado de fixture não demonstra aprendizagem pessoal. O uso `REAL_STUDY` permanece condicionado ao gate da [Issue #103](https://github.com/gusty22/sistema-de-estudos-FISCALSTUDY/issues/103) e à confirmação do mantenedor; não inicialize a configuração pessoal durante esta homologação.
