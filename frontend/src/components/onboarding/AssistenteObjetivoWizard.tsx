@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { ConcursoItem } from '../concursos/MeusConcursos';
 import { normalizeCurriculum } from './curriculumNormalizer';
+import { createOrRecoverContest } from '../../utils/contestCreation';
 import './AssistenteObjetivoWizard.css';
 
 // ============================================================================
@@ -308,17 +309,7 @@ export default function AssistenteObjetivoWizard({
     try {
       let createdConcurso = createdConcursoCache;
       if (!createdConcurso) {
-        const res = await fetch('/api/v1/concursos', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        if (!res.ok) {
-          throw new Error('Falha ao cadastrar o objetivo no servidor.');
-        }
-
-        createdConcurso = (await res.json()) as ConcursoItem;
+        createdConcurso = await createOrRecoverContest(payload);
         setCreatedConcursoCache(createdConcurso);
       }
 
