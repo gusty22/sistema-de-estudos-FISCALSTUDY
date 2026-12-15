@@ -29,10 +29,19 @@ public class StagingDatabaseService {
     private final Path stagingDbPath;
     private final Path acervoRoot;
     private final Path evidenceCacheDir;
+    private final com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths;
+    private final String pythonExecutable;
+
+    public StagingDatabaseService(JdbcTemplate operationalJdbcTemplate, com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths) {
+        this(operationalJdbcTemplate, paths, "python");
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public StagingDatabaseService(JdbcTemplate operationalJdbcTemplate, com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths) {
+    public StagingDatabaseService(JdbcTemplate operationalJdbcTemplate, com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths,
+            @org.springframework.beans.factory.annotation.Value("${fiscalstudy.python-executable:python}") String pythonExecutable) {
         this.operationalJdbcTemplate = operationalJdbcTemplate;
+        this.paths = paths;
+        this.pythonExecutable = pythonExecutable;
         this.objectMapper = new ObjectMapper();
 
         this.stagingDbPath = paths.stagingDatabase();
@@ -596,12 +605,11 @@ public class StagingDatabaseService {
      * Publica questões aprovadas no banco operacional com backup físico prévio e verificação de integridade.
      */
     public Map<String, Object> publishToOperationalDb(String fileId, boolean includeStructurallyValid) {
-        Path script = Paths.get("ingestion", "publish_verified.py").toAbsolutePath().normalize();
-        if (!Files.exists(script)) {
-            script = Paths.get("..", "ingestion", "publish_verified.py").toAbsolutePath().normalize();
-        }
+        Path script = paths.projectRoot().resolve("ingestion/publish_verified.py");
 
-        List<String> cmd = new ArrayList<>(List.of("py", script.toString()));
+        List<String> cmd = new ArrayList<>(List.of(pythonExecutable, script.toString(),
+                "--operational-db", paths.mainDatabase().toString(),
+                "--staging-db", stagingDbPath.toString(), "--backup-dir", paths.backupDirectory().toString()));
         if (fileId != null && !fileId.isBlank()) {
             cmd.add("--file-id");
             cmd.add(fileId);
@@ -612,22 +620,28 @@ public class StagingDatabaseService {
             cmd.add("--include-valid");
         }
 
-        ProcessBuilder pb = new ProcessBuilder(cmd);
         try {
-            Process process = pb.start();
-            String output = new String(process.getInputStream().readAllBytes());
-            int exitCode = process.waitFor();
-            if (exitCode != 0) {
-                String error = new String(process.getErrorStream().readAllBytes());
-                throw new RuntimeException("Falha na publicação: " + error);
+            var result = com.fiscalstudy.backend.infrastructure.process.BoundedProcess.run(
+                    cmd, paths.projectRoot(), java.time.Duration.ofMinutes(2), Map.of());
+            String output = result.output();
+            if (result.exitCode() != 0) {
+                throw new RuntimeException("Falha na publicação: " + output);
             }
-
-            int jsonStart = output.lastIndexOf('{');
-            if (jsonStart != -1) {
-                return objectMapper.readValue(output.substring(jsonStart), new TypeReference<Map<String, Object>>() {});
+            for (String line : output.lines().toList()) {
+                if (line.startsWith("FISCALSTUDY_RESULT_JSON=")) {
+                    return objectMapper.readValue(line.substring("FISCALSTUDY_RESULT_JSON=".length()), new TypeReference<Map<String, Object>>() {});
+                }
             }
-            return Map.of("status", "SUCCESS", "raw_output", output);
+            // Compatibility with the previous publisher's pretty-printed root object.
+            for (int start = output.indexOf('{'); start >= 0; start = output.indexOf('{', start + 1)) {
+                try {
+                    Map<String, Object> parsed = objectMapper.readValue(output.substring(start), new TypeReference<Map<String, Object>>() {});
+                    if (parsed.containsKey("status")) return parsed;
+                } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) { }
+            }
+            throw new IOException("Publicador não retornou um resultado JSON válido");
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             logger.error("Error during authorized publication", e);
             throw new RuntimeException("Erro ao publicar: " + e.getMessage(), e);
         }
