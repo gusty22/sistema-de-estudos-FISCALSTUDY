@@ -102,7 +102,7 @@ try:
     source = request('POST', '/api/v1/ingestion/staging-files/manual',
                      {'filename':'synthetic-batch.json','banca':'SYNTHETIC','ano':2026,'orgao':'Synthetic tribunal','cargo':'Oficial'},201)
     staged = request('POST', '/api/v1/ingestion/staging-files/'+source['id']+'/questions/manual',
-                     {'statement':'Synthetic JSON question','options':['A) One','B) Two'], 'correctOption':'B',
+                     {'statement':'Synthetic JSON question','options':['A) One','B) Two','C) Three','D) Four'], 'correctOption':'B',
                       'gabaritoStatus':'DEFINITIVO','numeroOriginal':1,'disciplina':'Math','status':'SOURCE_VERIFIED'},201)
     publication_path = '/api/v1/ingestion/staging-publish?fileId='+source['id']
     published = request('POST', publication_path, {})
@@ -132,7 +132,7 @@ try:
         assert (data / 'staging_pipeline' / ingestion_id / 'staging_state.json').is_file()
         print('PASS live PDF: upload, real configured Python extraction, isolated persisted staging awaiting review')
     with closing(sqlite3.connect(data / 'fiscalstudy.db')) as connection, connection:
-        connection.execute('INSERT INTO questions(id,enunciado,options_json,correct_option,gabarito_status,disciplina,status) VALUES(\'http-q\',\'Synthetic question\',\'["A yes","B no"]\',\'A\',\'DEFINITIVO\',\'Math\',\'VALIDADA\')')
+        connection.execute('INSERT INTO questions(id,enunciado,options_json,correct_option,gabarito_status,disciplina,status) VALUES(\'http-q\',\'Synthetic question\',\'["A yes","B no","C third","D fourth"]\',\'A\',\'DEFINITIVO\',\'Math\',\'VALIDADA\')')
     request('POST', '/api/v1/question-classification/questions/http-q', {'topicId': curriculum['topicos'][0]['id'], 'status': 'CONFIRMED', 'confidence': 1, 'origin': 'HUMAN', 'reviewer': 'SYNTHETIC_TEST_FIXTURE', 'evidence': 'Synthetic HTTP contract test only'})
     request('POST', '/api/v1/question-classification/questions/'+staged['id'], {'topicId':curriculum['topicos'][0]['id'], 'status':'CONFIRMED', 'confidence':1, 'origin':'HUMAN', 'reviewer':'SYNTHETIC_TEST_FIXTURE','evidence':'Synthetic JSON contract test only'})
     assert scalar('SELECT COUNT(*) FROM question_topic_classifications qc JOIN edital_topicos t ON qc.topic_id=t.id WHERE qc.question_id=? AND t.concurso_id=?',(staged['id'],a))==0
