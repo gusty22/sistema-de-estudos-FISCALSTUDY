@@ -177,9 +177,9 @@ export const CicloRevisoes: React.FC<CicloRevisoesProps> = ({
   };
 
   // Métricas do Topo
-  const pendingCount = agenda?.totalPendentesHoje ?? 4;
-  const estimatedTimeText = `${Math.max(15, pendingCount * 10)} min`;
-  const optimalRetention = '85%';
+  const pendingCount = agenda?.totalPendentesHoje ?? 0;
+  const estimatedTimeText = pendingCount > 0 ? `${pendingCount * 10} min` : '0 min';
+  const optimalRetention = (agenda as { retencaoMedia?: string } | null)?.retencaoMedia ?? '—';
   const streakDays = (agenda as { sequenciaAtiva?: number } | null)?.sequenciaAtiva ?? 0;
 
   // Taxonomia dos 5 Tipos de Erro

@@ -220,6 +220,7 @@ export default function AssistenteObjetivoWizard({
   // Loading de submissão
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [createdConcursoCache, setCreatedConcursoCache] = useState<ConcursoItem | null>(null);
 
 
   // Helpers de Árvore Curricular
@@ -305,17 +306,21 @@ export default function AssistenteObjetivoWizard({
     };
 
     try {
-      const res = await fetch('/api/v1/concursos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+      let createdConcurso = createdConcursoCache;
+      if (!createdConcurso) {
+        const res = await fetch('/api/v1/concursos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
 
-      if (!res.ok) {
-        throw new Error('Falha ao cadastrar o objetivo no servidor.');
+        if (!res.ok) {
+          throw new Error('Falha ao cadastrar o objetivo no servidor.');
+        }
+
+        createdConcurso = (await res.json()) as ConcursoItem;
+        setCreatedConcursoCache(createdConcurso);
       }
-
-      const createdConcurso: ConcursoItem = await res.json();
 
       // Persistir estrutura curricular importada/editada no backend
       if (curriculumTree.length > 0) {
@@ -344,6 +349,10 @@ export default function AssistenteObjetivoWizard({
           return topics;
         };
 
+        const confirmadoHumano =
+          curriculumStatus === 'REVISADO_PELO_USUARIO' ||
+          curriculumStatus === 'CONFERIDO_CONTRA_FONTE';
+
         const editalPayload = {
           payload: {
             materias: curriculumTree.map((disc, dIdx) => ({
@@ -356,8 +365,8 @@ export default function AssistenteObjetivoWizard({
             docOrigem: objectiveForm.fonteOficial || 'Assistente de Objetivo',
             tipo: objectiveForm.dataTipo === 'OFICIAL' ? 'OFICIAL' : 'PRE_EDITAL'
           },
-          confirmadoHumano: curriculumStatus === 'REVISADO_PELO_USUARIO' || curriculumStatus === 'CONFERIDO_CONTRA_FONTE',
-          procedenciaStatus: 'STRUCTURE_HUMAN_REVIEWED',
+          confirmadoHumano,
+          procedenciaStatus: confirmadoHumano ? 'STRUCTURE_HUMAN_REVIEWED' : 'JSON_STRUCTURALLY_VALID',
           versao: '1.0',
           tipo: objectiveForm.dataTipo === 'OFICIAL' ? 'OFICIAL' : 'PRE_EDITAL',
           titulo: `Edital ${objectiveForm.nome}`,
@@ -378,22 +387,36 @@ export default function AssistenteObjetivoWizard({
         }
       }
 
-      // Persistir rotina configurada no wizard
-      const activeDays = routineDays.filter((d) => d.hours > 0);
-      if (activeDays.length > 0) {
-        await fetch(`/api/v1/routine/import-json?concursoId=${encodeURIComponent(createdConcurso.id)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            weeklyHours: weeklyHoursTotal,
-            days: activeDays.map((d) => ({
-              dayOfWeek: d.id,
-              hours: d.hours
-            }))
-          })
-        }).catch(() => {});
+      // Persistir rotina configurada no wizard alinhada ao contrato StudentRoutineService
+      const dayKeyMap: Record<string, string> = {
+        SEG: 'segunda',
+        TER: 'terca',
+        QUA: 'quarta',
+        QUI: 'quinta',
+        SEX: 'sexta',
+        SAB: 'sabado',
+        DOM: 'domingo'
+      };
+      const horasSemana: Record<string, number> = {};
+      for (const d of routineDays) {
+        const key = dayKeyMap[d.id];
+        if (key) {
+          horasSemana[key] = Number.isFinite(d.hours) && d.hours >= 0 ? d.hours : 0;
+        }
       }
 
+      const routineRes = await fetch(`/api/v1/routine/import-json?concursoId=${encodeURIComponent(createdConcurso.id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ horasSemana })
+      });
+
+      if (!routineRes.ok) {
+        const errText = await routineRes.text().catch(() => '');
+        throw new Error(`Objetivo e edital salvos, mas falhou ao salvar a rotina (${routineRes.status})${errText ? ': ' + errText : '.'}`);
+      }
+
+      setCreatedConcursoCache(null);
       if (onObjectiveCreated) onObjectiveCreated(createdConcurso);
       if (onConcursoCreated) onConcursoCreated(createdConcurso);
       onClose();

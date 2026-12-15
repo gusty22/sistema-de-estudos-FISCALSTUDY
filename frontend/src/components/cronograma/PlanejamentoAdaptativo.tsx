@@ -181,8 +181,10 @@ export default function PlanejamentoAdaptativo({
   );
 
   const isOverloaded = totalTime > disponibilidadeMinutos;
-  const noTopicsInEdital = planData?.statusPlanejador === 'SEM_TOPICOS_EDITAL';
-  const isComplete = queue.length === 0 && !noTopicsInEdital;
+  const plannerStatus = planData?.telemetriaCognitiva?.statusPlanejador ?? planData?.statusPlanejador;
+  const noTopicsInEdital = plannerStatus === 'SEM_TOPICOS_EDITAL';
+  const planUnavailable = !planData;
+  const isComplete = queue.length === 0 && !noTopicsInEdital && !planUnavailable;
 
   // Render do Modal de Consequência Cognitiva
   const renderPostponeModal = () => {
@@ -359,6 +361,8 @@ export default function PlanejamentoAdaptativo({
               <div className="planning-metric-value" style={{ fontSize: '1.15rem' }}>
                 {isRecalculating
                   ? 'Otimizando rota...'
+                  : planUnavailable
+                  ? 'Plano indisponível'
                   : noTopicsInEdital
                   ? 'Edital sem tópicos'
                   : isOverloaded
@@ -370,8 +374,10 @@ export default function PlanejamentoAdaptativo({
               <div className="planning-metric-subtext">
                 {isRecalculating
                   ? 'Recalculando prioridades...'
+                  : planUnavailable
+                  ? 'Não foi possível carregar o plano do servidor.'
                   : noTopicsInEdital
-                  ? (planData?.statusMensagem || 'Importe ou revise o edital antes de gerar o plano.')
+                  ? (planData?.telemetriaCognitiva?.statusMensagem || planData?.statusMensagem || 'Importe ou revise o edital antes de gerar o plano.')
                   : isOverloaded
                   ? `Excede em ${totalTime - disponibilidadeMinutos} min o limite de hoje (${disponibilidadeMinutos} min)`
                   : isComplete
@@ -567,7 +573,9 @@ export default function PlanejamentoAdaptativo({
                             ? `${reviewCount} ${
                                 reviewCount === 1 ? 'revisão foi injetada' : 'revisões foram injetadas'
                               } no topo porque o algoritmo detectou pendência real de repetição espaçada ou risco de esquecimento.`
-                            : 'Nenhuma revisão emergencial injetada hoje. A retenção estimada das disciplinas está dentro da margem de segurança (≥ 75%) e a repetição espaçada está em dia.'}
+                            : queue.length > 0
+                            ? 'Nenhuma revisão emergencial pendente na fila atual.'
+                            : 'Sem dados suficientes de revisão ou edital para calcular decaimento.'}
                         </span>
                       </li>
                       <li className="planning-criterion-item">
