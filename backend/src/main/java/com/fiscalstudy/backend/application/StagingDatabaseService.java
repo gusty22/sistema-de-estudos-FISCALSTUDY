@@ -498,7 +498,7 @@ public class StagingDatabaseService {
         // Executar render_page.py
         Path renderScript = paths.projectRoot().resolve("ingestion/render_page.py");
 
-        ProcessBuilder pb = new ProcessBuilder(
+        List<String> command = List.of(
                 pythonExecutable,
                 renderScript.toString(),
                 "--pdf", pdfPath.toString(),
@@ -506,11 +506,10 @@ public class StagingDatabaseService {
                 "--output", cachedFile.toString(),
                 "--dpi", "150"
         );
-        pb.redirectErrorStream(true);
-
         try {
-            Process process = pb.start();
-            int exitCode = process.waitFor();
+            var result = com.fiscalstudy.backend.infrastructure.process.BoundedProcess.run(command,
+                    paths.projectRoot(), java.time.Duration.ofSeconds(30), Map.of());
+            int exitCode = result.exitCode();
             if (exitCode != 0 || !Files.exists(cachedFile)) {
                 throw new IOException("Falha ao renderizar página do PDF com script python (código " + exitCode + ")");
             }
@@ -540,7 +539,7 @@ public class StagingDatabaseService {
 
         Path renderScript = paths.projectRoot().resolve("ingestion/render_page.py");
 
-        ProcessBuilder pb = new ProcessBuilder(
+        List<String> command = List.of(
                 pythonExecutable,
                 renderScript.toString(),
                 "--pdf", pdfPath.toString(),
@@ -548,11 +547,10 @@ public class StagingDatabaseService {
                 "--output", cachedFile.toString(),
                 "--dpi", "150"
         );
-        pb.redirectErrorStream(true);
-
         try {
-            Process process = pb.start();
-            int exitCode = process.waitFor();
+            var result = com.fiscalstudy.backend.infrastructure.process.BoundedProcess.run(command,
+                    paths.projectRoot(), java.time.Duration.ofSeconds(30), Map.of());
+            int exitCode = result.exitCode();
             if (exitCode != 0 || !Files.exists(cachedFile)) {
                 throw new IOException("Falha ao renderizar página " + pageNum + " do arquivo " + fileId);
             }

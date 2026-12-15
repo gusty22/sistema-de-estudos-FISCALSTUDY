@@ -20,6 +20,7 @@ class StagingPublicationEnvironmentTest {
         registry.add("spring.datasource.url",()->"jdbc:sqlite:"+DATA.resolve("main.db"));
         registry.add("fiscalstudy.data-dir",DATA::toString);
         registry.add("fiscalstudy.staging-db",()->DATA.resolve("staging/staging.db").toString());
+        registry.add("fiscalstudy.acervo-root",()->DATA.resolve("materials").toString());
         registry.add("fiscalstudy.backup-dir",()->DATA.resolve("separate-backups").toString());
         registry.add("fiscalstudy.project-root",()->DATA.resolve("project").toString());
         registry.add("fiscalstudy.python-executable",()->System.getenv().getOrDefault("FISCALSTUDY_PYTHON","python"));
