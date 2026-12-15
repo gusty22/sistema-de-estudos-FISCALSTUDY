@@ -136,6 +136,9 @@ try:
     request('POST', '/api/v1/question-classification/questions/http-q', {'topicId': curriculum['topicos'][0]['id'], 'status': 'CONFIRMED', 'confidence': 1, 'origin': 'HUMAN', 'reviewer': 'SYNTHETIC_TEST_FIXTURE', 'evidence': 'Synthetic HTTP contract test only'})
     request('POST', '/api/v1/question-classification/questions/'+staged['id'], {'topicId':curriculum['topicos'][0]['id'], 'status':'CONFIRMED', 'confidence':1, 'origin':'HUMAN', 'reviewer':'SYNTHETIC_TEST_FIXTURE','evidence':'Synthetic JSON contract test only'})
     assert scalar('SELECT COUNT(*) FROM question_topic_classifications qc JOIN edital_topicos t ON qc.topic_id=t.id WHERE qc.question_id=? AND t.concurso_id=?',(staged['id'],a))==0
+    assert request('GET','/api/v1/questions/batch?concursoId='+a)==[]
+    scoped_ids={q['id'] for q in request('GET','/api/v1/questions/batch?concursoId='+b)}
+    assert {'http-q',staged['id']} <= scoped_ids
     assert request('POST',publication_path,{}) == published
     assert len(request('GET', '/api/v1/question-classification/questions/http-q')) == 1
     session = 'test-http-session'
@@ -154,11 +157,19 @@ try:
     assert summary['totalAnswered'] == 1 and summary['correctCount'] == 0
     assert summary['errorDistribution']['E3'] == 1
     request('POST', '/api/v1/sessions/end', {'sessionId': session})
-    recording = {'sessionId': session, 'concursoId': a, 'durationSeconds': 30, 'questoesFeitas': 1, 'questoesAcertadas': 0}
+    recording = {'sessionId': session, 'concursoId': b, 'durationSeconds': 30, 'questoesFeitas': 1, 'questoesAcertadas': 0}
     for retry in range(2):
         request('POST', '/api/v1/study-sessions/record', recording)
     request('POST', '/api/v1/study-sessions/record', dict(recording, durationSeconds=31), 409)
     print('PASS live HTTP: incorrect answer, stable retry, conflicts, end/record event uniqueness')
+    request('POST','/api/v1/revisoes/agendar',{'sessionId':session,'concursoId':b,'disciplina':'Math','topico':'Addition','origem':'SYNTHETIC_HTTP_FIXTURE'})
+    revision_id=scalar('SELECT id FROM revision_calendar WHERE concurso_id=? ORDER BY data_agendada LIMIT 1',(b,))
+    request('GET','/api/v1/revisoes/'+revision_id+'/execucao')
+    request('POST','/api/v1/revisoes/'+revision_id+'/tentativa',{'recuperouComSucesso':True,'nivelConfianca':3,'respostaEvocacao':'Synthetic recall','tempoSegundos':10,'sessionId':session})
+    request('POST','/api/v1/revisoes/'+revision_id+'/concluir',{'taxaAcerto':1,'sessionId':session})
+    assert request('GET','/api/v1/revisoes/agenda?concursoId='+b)['concluidas']
+    assert scalar('SELECT COUNT(*) FROM revision_calendar WHERE concurso_id=?',(a,))==0
+    print('PASS live HTTP: scoped batches, review scheduling/execution/completion, separate contest history')
     backup = request('POST', '/api/v1/system/backup/create', {'label': 'SYNTHETIC_HTTP'})
     backups = request('GET', '/api/v1/system/backup/list')
     filename = next((p.name for p in (data / 'backups').glob('*SYNTHETIC_HTTP.db')))
@@ -179,5 +190,6 @@ try:
     assert scalar("SELECT COUNT(*) FROM event_store WHERE event_type='IMPORT_RECEIVED' AND aggregate_id=?",(source['id'],))==1
     print('PASS live HTTP: verified backup/restoration, persisted restart, idempotent recovery')
     print('SYNTHETIC_ARTIFACT_ROOT=' + str(data))
+    print('SYNTHETIC_SQLITE_BYTES='+str((data/'fiscalstudy.db').stat().st_size))
 finally:
     stop()
