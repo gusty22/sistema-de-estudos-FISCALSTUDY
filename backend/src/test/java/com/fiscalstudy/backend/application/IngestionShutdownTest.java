@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class IngestionShutdownTest {
     @TempDir Path data;
@@ -20,8 +21,10 @@ class IngestionShutdownTest {
         Process child=new ProcessBuilder(System.getenv().getOrDefault("FISCALSTUDY_PYTHON","python"),
                 "-c","import time; time.sleep(60)").start();
         var context=new AnnotationConfigApplicationContext();
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        when(jdbc.queryForObject("SELECT COUNT(*) FROM diagnostic_active_reservations",Integer.class)).thenReturn(0);
         try {
-            context.registerBean(IngestionPipelineService.class,()->new IngestionPipelineService(mock(JdbcTemplate.class),null,paths,"python"));
+            context.registerBean(IngestionPipelineService.class,()->new IngestionPipelineService(jdbc,null,paths,"python"));
             context.refresh();
             var service=context.getBean(IngestionPipelineService.class);
             var session=service.createSession(Map.of("concurso_id","synthetic"));
@@ -30,7 +33,7 @@ class IngestionShutdownTest {
             processes.put(session.getSessionId(),child);
             context.close();
             assertTrue(child.waitFor(5,TimeUnit.SECONDS),"Shutdown must terminate the extraction process owned by this service");
-            var recovered=new IngestionPipelineService(mock(JdbcTemplate.class),null,paths,"python");
+            var recovered=new IngestionPipelineService(jdbc,null,paths,"python");
             assertEquals("CANCELLED",recovered.getSession(session.getSessionId()).getStatus());
         } finally {
             context.close();

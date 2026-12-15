@@ -124,7 +124,7 @@ def tools(cfg):
 
 def doctor(cfg, preparing=False):
     versions = tools(cfg)
-    minimum = (384 if preparing else 128) * MIB
+    minimum = (256 if preparing else 128) * MIB
     evidence = {}
     for key in ['dataDir','stagingDir','materialsDir','backupDir','artifactsDir','dependenciesDir','mavenRepository']:
         path = Path(cfg[key])
