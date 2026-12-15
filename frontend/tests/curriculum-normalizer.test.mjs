@@ -388,6 +388,14 @@ test('curriculumNormalizer: preserva JSON com cercas markdown internas, wrapper 
     assert.ok(resFence.nodes[0].description?.includes('SELECT 1;'));
   }
 
+  const outerAndInnerFence = `Aqui está:\n\`\`\`json\n${jsonWithInnerFence}\n\`\`\`\nFim.`;
+  const resOuterInner = normalizeCurriculum(outerAndInnerFence);
+  assert.equal(resOuterInner.success, true);
+  if (resOuterInner.success) {
+    assert.equal(resOuterInner.nodes[0].title, 'Informática');
+    assert.ok(resOuterInner.nodes[0].description?.includes('SELECT 1;'));
+  }
+
   const wrapperConteudos = {
     nome: 'Edital TJMG',
     conteudos: [
