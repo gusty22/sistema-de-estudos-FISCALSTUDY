@@ -566,7 +566,7 @@ export default function AssistenteObjetivoWizard({
       );
       if (!confirmed) return;
     }
-    setCreatedConcursoCache(null);
+    creationOperationRef.current = null;
     setSubmitError(null);
     setIsSubmitting(false);
     setCurrentStepIndex(0);
