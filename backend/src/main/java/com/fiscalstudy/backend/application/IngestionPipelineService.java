@@ -42,6 +42,15 @@ public class IngestionPipelineService {
     private final Object processLifecycle = new Object();
     private volatile boolean shuttingDown;
 
+    private void saveProcessingFailure(String sessionId, StagingSessionDTO session, String message) {
+        synchronized (processLifecycle) {
+            if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
+            session.setStatus("FAILED");
+            session.setErrorMessage(message);
+            saveSessionState(sessionId);
+        }
+    }
+
     @jakarta.annotation.PreDestroy
     public void stopOwnedExtractions() {
         List<Process> owned;
@@ -267,12 +276,13 @@ public class IngestionPipelineService {
             Path outputDir) {
         StagingSessionDTO session = getSession(sessionId);
         if (session == null) return;
-        if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
-
-        session.setStatus("EXTRACTING");
-        session.setStepDescription("Executando extração nativa e análise de layout geométrico (PyMuPDF)");
-        session.setProgressPercent(40);
-        saveSessionState(sessionId);
+        synchronized (processLifecycle) {
+            if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
+            session.setStatus("EXTRACTING");
+            session.setStepDescription("Executando extração nativa e análise de layout geométrico (PyMuPDF)");
+            session.setProgressPercent(40);
+            saveSessionState(sessionId);
+        }
 
         Process process = null;
         try {
@@ -313,9 +323,7 @@ public class IngestionPipelineService {
 
             if (!finished) {
                 process.destroyForcibly();
-                session.setStatus("FAILED");
-                session.setErrorMessage("Tempo limite excedido: o processamento da prova ultrapassou 180 segundos e foi abortado com segurança.");
-                saveSessionState(sessionId);
+                saveProcessingFailure(sessionId, session,"Tempo limite excedido: o processamento da prova ultrapassou 180 segundos e foi abortado com segurança.");
                 return;
             }
 
@@ -323,23 +331,22 @@ public class IngestionPipelineService {
             if (exitCode != 0) {
                 String errorOut = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
                 logger.error("Pipeline process failed (exit code {}): {}", exitCode, errorOut);
-                session.setStatus("FAILED");
-                session.setErrorMessage("Falha no pipeline de extração (código " + exitCode + "): " + errorOut);
-                saveSessionState(sessionId);
+                saveProcessingFailure(sessionId, session,"Falha no pipeline de extração (código " + exitCode + "): " + errorOut);
                 return;
             }
 
-            session.setStatus("PARSING_RESULTS");
-            session.setStepDescription("Estruturando questões e vinculando ao edital verticalizado");
-            session.setProgressPercent(80);
-            saveSessionState(sessionId);
+            synchronized (processLifecycle) {
+                if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
+                session.setStatus("PARSING_RESULTS");
+                session.setStepDescription("Estruturando questões e vinculando ao edital verticalizado");
+                session.setProgressPercent(80);
+                saveSessionState(sessionId);
+            }
 
             // Ler pipeline_result.json gerado
             Path resultJsonPath = outputDir.resolve("pipeline_result.json");
             if (!Files.exists(resultJsonPath)) {
-                session.setStatus("FAILED");
-                session.setErrorMessage("Arquivo de resultado pipeline_result.json não foi gerado pelo pipeline Python.");
-                saveSessionState(sessionId);
+                saveProcessingFailure(sessionId, session,"Arquivo de resultado pipeline_result.json não foi gerado pelo pipeline Python.");
                 return;
             }
 
@@ -417,21 +424,22 @@ public class IngestionPipelineService {
                 }
             }
 
-            sessionQuestions.put(sessionId, dtoList);
-            session.setStatus("AWAITING_REVIEW");
-            session.setStepDescription("Extração concluída com sucesso. " + dtoList.size() + " questões prontas para revisão.");
-            session.setProgressPercent(100);
-
-            saveSessionState(sessionId);
+            synchronized (processLifecycle) {
+                if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
+                sessionQuestions.put(sessionId, dtoList);
+                session.setStatus("AWAITING_REVIEW");
+                session.setStepDescription("Extração concluída com sucesso. " + dtoList.size() + " questões prontas para revisão.");
+                session.setProgressPercent(100);
+                saveSessionState(sessionId);
+            }
         } catch (Exception e) {
             runningProcesses.remove(sessionId);
             if (process != null && process.isAlive()) {
                 process.destroyForcibly();
             }
+            if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
             logger.error("Exception during background pipeline execution", e);
-            session.setStatus("FAILED");
-            session.setErrorMessage("Erro durante processamento: " + e.getMessage());
-            saveSessionState(sessionId);
+            saveProcessingFailure(sessionId, session,"Erro durante processamento: " + e.getMessage());
         }
     }
 
@@ -441,16 +449,19 @@ public class IngestionPipelineService {
             throw new IllegalArgumentException("Sessão não encontrada: " + sessionId);
         }
 
-        Process proc = runningProcesses.remove(sessionId);
+        Process proc;
+        synchronized (processLifecycle) {
+            session.setStatus("CANCELLED");
+            session.setStepDescription("Processamento cancelado pelo usuário.");
+            session.setProgressPercent(0);
+            saveSessionState(sessionId);
+            proc = runningProcesses.remove(sessionId);
+        }
         if (proc != null && proc.isAlive()) {
             proc.destroyForcibly();
             logger.info("Process for session {} forcibly terminated by user cancellation", sessionId);
         }
 
-        session.setStatus("CANCELLED");
-        session.setStepDescription("Processamento cancelado pelo usuário.");
-        session.setProgressPercent(0);
-        saveSessionState(sessionId);
         return session;
     }
 
