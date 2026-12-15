@@ -11,16 +11,266 @@ export type NormalizeResult =
   | { success: true; nodes: CurriculumNode[]; stats: CurriculumStats }
   | { success: false; error: string };
 
+type NodeLevel = CurriculumNode['level'];
+
+const VALID_LEVELS: ReadonlySet<string> = new Set([
+  'DISCIPLINA',
+  'UNIDADE',
+  'TOPICO',
+  'SUBTOPICO'
+]);
+
 /**
  * Remove blocos de formatação markdown (```json ... ```) caso o usuário
- * tenha colado a resposta do Gemini ou ChatGPT diretamente.
+ * tenha colado a resposta do Gemini ou ChatGPT diretamente, inclusive com prosa ao redor.
  */
 export function cleanJsonString(input: string): string {
-  let clean = input.trim();
-  if (clean.startsWith('```')) {
-    clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  const trimmed = input.trim();
+  const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fencedMatch) {
+    return fencedMatch[1].trim();
   }
-  return clean;
+  return trimmed;
+}
+
+function hashFnv1a(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * Sanitiza o peso pedagógico para um inteiro válido no intervalo [1, 3].
+ * Valores ausentes, NaN, Infinity, <= 0 ou não numéricos assumem padrão 2.
+ */
+function sanitizeWeight(raw: unknown): number {
+  if (typeof raw === 'boolean' || raw === null || raw === undefined) {
+    return 2;
+  }
+  const parsed =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw.trim())
+        : Number.NaN;
+
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return 2;
+  }
+  return Math.min(3, Math.max(1, Math.round(parsed)));
+}
+
+function extractTitle(item: unknown): string {
+  if (typeof item === 'string') {
+    return item.trim();
+  }
+  if (!item || typeof item !== 'object') {
+    return '';
+  }
+  const obj = item as Record<string, unknown>;
+  const raw =
+    obj.title ??
+    obj.nome ??
+    obj.name ??
+    obj.titulo ??
+    obj.disciplina ??
+    obj.materia ??
+    obj.unidade ??
+    obj.topico ??
+    obj.subtopico ??
+    obj.assunto ??
+    obj.subassunto;
+  return typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : '';
+}
+
+function extractOptionalText(obj: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+  }
+  return undefined;
+}
+
+function isTabularRow(item: unknown): item is Record<string, unknown> {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const obj = item as Record<string, unknown>;
+  const hasDisc = 'disciplina' in obj || 'subject' in obj || 'materia' in obj;
+  const hasTopic = 'topico' in obj || 'topic' in obj || 'assunto' in obj;
+  const hasNested =
+    Array.isArray(obj.topicos) ||
+    Array.isArray(obj.topics) ||
+    Array.isArray(obj.children) ||
+    Array.isArray(obj.unidades);
+  return hasDisc && hasTopic && !hasNested;
+}
+
+function groupTabularRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  const discMap = new Map<
+    string,
+    {
+      nome: string;
+      unidades: Map<string, { nome: string; topicos: Map<string, Record<string, unknown>> }>;
+      topicos: Map<string, Record<string, unknown>>;
+    }
+  >();
+
+  for (const row of rows) {
+    const discName = String(row.disciplina ?? row.subject ?? row.materia ?? '').trim();
+    const topName = String(row.topico ?? row.topic ?? row.assunto ?? '').trim();
+    if (!discName || !topName) continue;
+
+    let discEntry = discMap.get(discName);
+    if (!discEntry) {
+      discEntry = { nome: discName, unidades: new Map(), topicos: new Map() };
+      discMap.set(discName, discEntry);
+    }
+
+    const unitName = String(row.unidade ?? row.unit ?? '').trim();
+    let targetTopics = discEntry.topicos;
+    if (unitName) {
+      let unitEntry = discEntry.unidades.get(unitName);
+      if (!unitEntry) {
+        unitEntry = { nome: unitName, topicos: new Map() };
+        discEntry.unidades.set(unitName, unitEntry);
+      }
+      targetTopics = unitEntry.topicos;
+    }
+
+    let topicEntry = targetTopics.get(topName);
+    if (!topicEntry) {
+      topicEntry = {
+        nome: topName,
+        weight: row.weight ?? row.peso,
+        description: row.description ?? row.descricao,
+        sourceText: row.sourceText ?? row.fonte ?? row.referencia,
+        subtopicos: [] as Record<string, unknown>[]
+      };
+      targetTopics.set(topName, topicEntry);
+    }
+
+    const subName = String(row.subtopico ?? row.subtopic ?? row.subassunto ?? '').trim();
+    if (subName) {
+      (topicEntry.subtopicos as Record<string, unknown>[]).push({
+        nome: subName,
+        weight: row.weight ?? row.peso,
+        description: row.description ?? row.descricao,
+        sourceText: row.sourceText ?? row.fonte ?? row.referencia
+      });
+    }
+  }
+
+  return Array.from(discMap.values()).map((disc) => {
+    const result: Record<string, unknown> = { nome: disc.nome };
+    if (disc.unidades.size > 0) {
+      result.unidades = Array.from(disc.unidades.values()).map((u) => ({
+        nome: u.nome,
+        topicos: Array.from(u.topicos.values())
+      }));
+    }
+    if (disc.topicos.size > 0) {
+      result.topicos = Array.from(disc.topicos.values());
+    }
+    return result;
+  });
+}
+
+function extractRawList(data: unknown): unknown[] | null {
+  if (Array.isArray(data)) {
+    if (data.length > 0 && data.some(isTabularRow)) {
+      return groupTabularRows(data.filter((r): r is Record<string, unknown> => !!r && typeof r === 'object'));
+    }
+    return data;
+  }
+
+  if (typeof data !== 'object' || data === null) {
+    return null;
+  }
+
+  const obj = data as Record<string, unknown>;
+
+  // Caso especial: objeto representando uma única disciplina com seus tópicos/unidades
+  const hasSingleDiscName =
+    typeof obj.disciplina === 'string' ||
+    typeof obj.materia === 'string' ||
+    typeof obj.nome === 'string' ||
+    typeof obj.title === 'string' ||
+    typeof obj.name === 'string';
+  const hasSingleDiscChildren =
+    Array.isArray(obj.topicos) ||
+    Array.isArray(obj.topics) ||
+    Array.isArray(obj.unidades) ||
+    Array.isArray(obj.children) ||
+    Array.isArray(obj.conteudos);
+
+  if (hasSingleDiscName && hasSingleDiscChildren) {
+    return [obj];
+  }
+
+  const candidateKeys = [
+    'materias',
+    'disciplinas',
+    'subjects',
+    'conteudo',
+    'conteudos',
+    'edital',
+    'curriculum',
+    'nodes',
+    'items',
+    'tree',
+    'topicos',
+    'topics'
+  ];
+
+  for (const key of candidateKeys) {
+    if (Array.isArray(obj[key])) {
+      const list = obj[key] as unknown[];
+      if (list.length > 0 && list.some(isTabularRow)) {
+        return groupTabularRows(list.filter((r): r is Record<string, unknown> => !!r && typeof r === 'object'));
+      }
+      return list;
+    }
+  }
+
+  // Mapa chave-valor: { "Disciplina": ["Tópico 1", ...] } (ignorando metadados escalares)
+  const mapEntries = Object.entries(obj).filter(
+    ([, val]) => Array.isArray(val) || (val !== null && typeof val === 'object')
+  );
+  if (mapEntries.length > 0) {
+    return mapEntries.map(([key, val]) => ({
+      nome: key,
+      topicos: Array.isArray(val) ? val : [val]
+    }));
+  }
+
+  return null;
+}
+
+function getChildBuckets(obj: Record<string, unknown>): { items: unknown[]; inferredLevel?: NodeLevel }[] {
+  const buckets: { items: unknown[]; inferredLevel?: NodeLevel }[] = [];
+  if (Array.isArray(obj.children) && obj.children.length > 0) {
+    buckets.push({ items: obj.children });
+  }
+  if (Array.isArray(obj.unidades) && obj.unidades.length > 0) {
+    buckets.push({ items: obj.unidades, inferredLevel: 'UNIDADE' });
+  }
+  const topicArrays = [obj.topicos, obj.topics, obj.conteudos];
+  for (const arr of topicArrays) {
+    if (Array.isArray(arr) && arr.length > 0) {
+      buckets.push({ items: arr, inferredLevel: 'TOPICO' });
+    }
+  }
+  const subArrays = [obj.subtopicos, obj.subtopics, obj.itens, obj.items];
+  for (const arr of subArrays) {
+    if (Array.isArray(arr) && arr.length > 0) {
+      buckets.push({ items: arr, inferredLevel: 'SUBTOPICO' });
+    }
+  }
+  return buckets;
 }
 
 /**
@@ -28,9 +278,10 @@ export function cleanJsonString(input: string): string {
  * Suporta:
  * 1. Formato Gemini / LLM: { "materias": [ { "id": "...", "nome": "...", "topicos": [...] } ] }
  * 2. Formato nativo: CurriculumNode[]
- * 3. Lista linear de matérias: [ { "nome": "...", "topicos": [...] } ]
+ * 3. Lista linear de matérias ou strings: [ { "nome": "...", "topicos": [...] } ] ou ["Português"]
  * 4. Dicionário chave-valor: { "Disciplina": ["Tópico 1", "Tópico 2"] }
  * 5. Lista tabular / verticalizada: [ { "disciplina": "...", "topico": "..." } ]
+ * 6. Objeto de disciplina única: { "disciplina": "...", "topicos": [...] }
  */
 export function normalizeCurriculum(input: unknown): NormalizeResult {
   if (input === null || input === undefined) {
@@ -39,7 +290,6 @@ export function normalizeCurriculum(input: unknown): NormalizeResult {
 
   let data = input;
 
-  // Se for string, tenta fazer o parse JSON tratando possíveis cercas markdown
   if (typeof input === 'string') {
     const cleaned = cleanJsonString(input);
     if (!cleaned) {
@@ -47,10 +297,11 @@ export function normalizeCurriculum(input: unknown): NormalizeResult {
     }
     try {
       data = JSON.parse(cleaned);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'erro de sintaxe';
       return {
         success: false,
-        error: `JSON inválido ou corrompido: ${err?.message || 'erro de sintaxe'}. Verifique se o texto copiado está completo.`
+        error: `JSON inválido ou corrompido: ${msg}. Verifique se o texto copiado está completo.`
       };
     }
   }
@@ -62,53 +313,7 @@ export function normalizeCurriculum(input: unknown): NormalizeResult {
     };
   }
 
-  // 1. Extração da lista de matérias
-  let rawMaterias: any[] | null = null;
-
-  if (Array.isArray(data)) {
-    // Pode ser CurriculumNode[] já formatado ou lista de matérias
-    rawMaterias = data;
-  } else {
-    // Objeto contendo uma propriedade com a lista de matérias/disciplinas
-    const obj = data as Record<string, any>;
-    const candidateKeys = [
-      'materias',
-      'disciplinas',
-      'subjects',
-      'conteudo',
-      'conteudos',
-      'edital',
-      'topicos',
-      'topics',
-      'nodes',
-      'items',
-      'tree'
-    ];
-
-    for (const key of candidateKeys) {
-      if (Array.isArray(obj[key])) {
-        rawMaterias = obj[key];
-        break;
-      }
-    }
-
-    // Se nenhuma chave conhecida for array, verificar se o objeto é um mapa disciplina -> tópicos
-    if (!rawMaterias) {
-      const keys = Object.keys(obj);
-      if (keys.length > 0 && keys.every(k => Array.isArray(obj[k]) || typeof obj[k] === 'object')) {
-        rawMaterias = keys.map((key, idx) => ({
-          id: `mat_${idx + 1}`,
-          nome: key,
-          topicos: Array.isArray(obj[key])
-            ? obj[key].map((t: any, tIdx: number) =>
-                typeof t === 'string' ? { id: `top_${idx + 1}_${tIdx + 1}`, nome: t } : t
-              )
-            : [obj[key]]
-        }));
-      }
-    }
-  }
-
+  const rawMaterias = extractRawList(data);
   if (!rawMaterias || rawMaterias.length === 0) {
     return {
       success: false,
@@ -116,152 +321,100 @@ export function normalizeCurriculum(input: unknown): NormalizeResult {
     };
   }
 
-  // 2. Normalização para CurriculumNode[]
-  const normalizedNodes: CurriculumNode[] = [];
-  let stats: CurriculumStats = {
+  const stats: CurriculumStats = {
     disciplinesCount: 0,
     topicsCount: 0,
     subtopicsCount: 0,
     totalNodes: 0
   };
 
-  // Verifica se já é CurriculumNode[] nativo (possui id, title/nome e level)
-  const isNativeCurriculumNode = rawMaterias.some(
-    item => item && typeof item === 'object' && ('level' in item || 'children' in item)
-  );
+  const usedIds = new Set<string>();
 
-  if (isNativeCurriculumNode) {
-    function sanitizeNativeNode(node: any, parentId?: string, depth = 0): CurriculumNode | null {
-      if (!node || typeof node !== 'object') return null;
-      const title = String(node.title || node.nome || node.name || 'Sem título').trim();
-      if (!title) return null;
+  function allocateUniqueId(preferredId: unknown, fallbackPath: string): string {
+    const raw =
+      typeof preferredId === 'string' || typeof preferredId === 'number'
+        ? String(preferredId).trim()
+        : '';
+    const base = raw || `node_${hashFnv1a(fallbackPath)}`;
+    if (!usedIds.has(base)) {
+      usedIds.add(base);
+      return base;
+    }
+    let suffix = 2;
+    while (usedIds.has(`${base}_${suffix}`)) {
+      suffix++;
+    }
+    const unique = `${base}_${suffix}`;
+    usedIds.add(unique);
+    return unique;
+  }
 
-      const id = String(node.id || `node_${depth}_${Math.random().toString(36).substring(2, 8)}`);
-      let level = node.level;
-      if (!['DISCIPLINA', 'UNIDADE', 'TOPICO', 'SUBTOPICO'].includes(level)) {
-        level = depth === 0 ? 'DISCIPLINA' : depth === 1 ? 'TOPICO' : 'SUBTOPICO';
+  function resolveLevel(
+    explicitLevel: unknown,
+    inferredLevel: NodeLevel | undefined,
+    parentLevel: NodeLevel | undefined
+  ): NodeLevel {
+    if (typeof explicitLevel === 'string' && VALID_LEVELS.has(explicitLevel)) {
+      return explicitLevel as NodeLevel;
+    }
+    if (inferredLevel) {
+      return inferredLevel;
+    }
+    if (!parentLevel) return 'DISCIPLINA';
+    if (parentLevel === 'DISCIPLINA' || parentLevel === 'UNIDADE') return 'TOPICO';
+    return 'SUBTOPICO';
+  }
+
+  function normalizeNode(
+    rawNode: unknown,
+    parentId: string | undefined,
+    parentLevel: NodeLevel | undefined,
+    inferredLevel: NodeLevel | undefined,
+    pathPrefix: string
+  ): CurriculumNode | null {
+    const title = extractTitle(rawNode);
+    if (!title) return null;
+
+    const obj =
+      rawNode && typeof rawNode === 'object' && !Array.isArray(rawNode)
+        ? (rawNode as Record<string, unknown>)
+        : {};
+
+    const level = resolveLevel(obj.level, inferredLevel, parentLevel);
+    const nodePath = `${pathPrefix}/${level}:${title}`;
+    const id = allocateUniqueId(obj.id, nodePath);
+
+    if (level === 'DISCIPLINA') stats.disciplinesCount++;
+    else if (level === 'TOPICO') stats.topicsCount++;
+    else if (level === 'SUBTOPICO') stats.subtopicsCount++;
+    stats.totalNodes++;
+
+    const children: CurriculumNode[] = [];
+    for (const bucket of getChildBuckets(obj)) {
+      for (const childRaw of bucket.items) {
+        const child = normalizeNode(childRaw, id, level, bucket.inferredLevel, nodePath);
+        if (child) children.push(child);
       }
-
-      if (level === 'DISCIPLINA') stats.disciplinesCount++;
-      else if (level === 'TOPICO') stats.topicsCount++;
-      else if (level === 'SUBTOPICO') stats.subtopicsCount++;
-      stats.totalNodes++;
-
-      const rawChildren = node.children || node.topicos || node.subtopicos || [];
-      const children: CurriculumNode[] = [];
-      if (Array.isArray(rawChildren)) {
-        for (const child of rawChildren) {
-          const sanitizedChild = sanitizeNativeNode(child, id, depth + 1);
-          if (sanitizedChild) children.push(sanitizedChild);
-        }
-      }
-
-      return {
-        id,
-        parentId,
-        title,
-        level,
-        description: node.description ? String(node.description) : undefined,
-        sourceText: node.sourceText ? String(node.sourceText) : undefined,
-        weight: typeof node.weight === 'number' ? node.weight : (typeof node.peso === 'number' ? node.peso : 2),
-        prerequisites: Array.isArray(node.prerequisites) ? node.prerequisites.map(String) : [],
-        active: node.active !== false,
-        children: children.length > 0 ? children : undefined
-      };
     }
 
-    for (const item of rawMaterias) {
-      const node = sanitizeNativeNode(item);
-      if (node) normalizedNodes.push(node);
-    }
-  } else {
-    // Formato hierárquico padrão (materias -> topicos -> subtopicos)
-    for (let mIdx = 0; mIdx < rawMaterias.length; mIdx++) {
-      const mat = rawMaterias[mIdx];
-      if (!mat || typeof mat !== 'object') continue;
+    return {
+      id,
+      parentId,
+      title,
+      level,
+      description: extractOptionalText(obj, ['description', 'descricao']),
+      sourceText: extractOptionalText(obj, ['sourceText', 'fonte', 'trecho', 'referencia']),
+      weight: sanitizeWeight(obj.weight ?? obj.peso),
+      prerequisites: Array.isArray(obj.prerequisites) ? obj.prerequisites.map(String) : [],
+      active: obj.active !== false,
+      children: children.length > 0 ? children : undefined
+    };
+  }
 
-      const matTitle = String(mat.nome || mat.title || mat.name || mat.materia || `Disciplina ${mIdx + 1}`).trim();
-      if (!matTitle) continue;
-
-      const matId = String(mat.id || `mat_${mIdx + 1}`);
-      stats.disciplinesCount++;
-      stats.totalNodes++;
-
-      const rawTopicos = mat.topicos || mat.topics || mat.conteudos || mat.children || [];
-      const topicsChildren: CurriculumNode[] = [];
-
-      if (Array.isArray(rawTopicos)) {
-        for (let tIdx = 0; tIdx < rawTopicos.length; tIdx++) {
-          const top = rawTopicos[tIdx];
-          if (!top) continue;
-
-          const topTitle = typeof top === 'string'
-            ? top.trim()
-            : String(top.nome || top.title || top.name || top.topico || `Tópico ${tIdx + 1}`).trim();
-
-          if (!topTitle) continue;
-
-          const topId = typeof top === 'object' && top.id ? String(top.id) : `${matId}_top_${tIdx + 1}`;
-          stats.topicsCount++;
-          stats.totalNodes++;
-
-          const rawSubtopicos = typeof top === 'object' ? (top.subtopicos || top.subtopics || top.itens || top.children || []) : [];
-          const subChildren: CurriculumNode[] = [];
-
-          if (Array.isArray(rawSubtopicos)) {
-            for (let sIdx = 0; sIdx < rawSubtopicos.length; sIdx++) {
-              const sub = rawSubtopicos[sIdx];
-              if (!sub) continue;
-
-              const subTitle = typeof sub === 'string'
-                ? sub.trim()
-                : String(sub.nome || sub.title || sub.name || sub.subtopico || `Subtópico ${sIdx + 1}`).trim();
-
-              if (!subTitle) continue;
-
-              const subId = typeof sub === 'object' && sub.id ? String(sub.id) : `${topId}_sub_${sIdx + 1}`;
-              stats.subtopicsCount++;
-              stats.totalNodes++;
-
-              subChildren.push({
-                id: subId,
-                parentId: topId,
-                title: subTitle,
-                level: 'SUBTOPICO',
-                weight: typeof sub === 'object' && typeof sub.peso === 'number'
-                  ? sub.peso
-                  : (typeof sub === 'object' && typeof sub.weight === 'number' ? sub.weight : 2),
-                prerequisites: typeof sub === 'object' && Array.isArray(sub.prerequisites) ? sub.prerequisites.map(String) : [],
-                active: typeof sub === 'object' ? sub.active !== false : true
-              });
-            }
-          }
-
-          topicsChildren.push({
-            id: topId,
-            parentId: matId,
-            title: topTitle,
-            level: 'TOPICO',
-            weight: typeof top === 'object' && typeof top.peso === 'number'
-              ? top.peso
-              : (typeof top === 'object' && typeof top.weight === 'number' ? top.weight : 2),
-            prerequisites: typeof top === 'object' && Array.isArray(top.prerequisites) ? top.prerequisites.map(String) : [],
-            active: typeof top === 'object' ? top.active !== false : true,
-            children: subChildren.length > 0 ? subChildren : undefined
-          });
-        }
-      }
-
-      normalizedNodes.push({
-        id: matId,
-        title: matTitle,
-        level: 'DISCIPLINA',
-        weight: typeof mat.peso === 'number' ? mat.peso : (typeof mat.weight === 'number' ? mat.weight : 2),
-        prerequisites: Array.isArray(mat.prerequisites) ? mat.prerequisites.map(String) : [],
-        active: mat.active !== false,
-        children: topicsChildren.length > 0 ? topicsChildren : undefined
-      });
-    }
+  const normalizedNodes: CurriculumNode[] = [];
+  for (const item of rawMaterias) {
+    const node = normalizeNode(item, undefined, undefined, 'DISCIPLINA', 'root');
+    if (node) normalizedNodes.push(node);
   }
 
   if (normalizedNodes.length === 0) {
