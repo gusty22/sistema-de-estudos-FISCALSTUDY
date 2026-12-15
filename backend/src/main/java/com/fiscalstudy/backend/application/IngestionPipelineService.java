@@ -39,6 +39,32 @@ public class IngestionPipelineService {
     private final Map<String, StagingSessionDTO> sessions = new ConcurrentHashMap<>();
     private final Map<String, List<StagingQuestionDTO>> sessionQuestions = new ConcurrentHashMap<>();
     private final Map<String, Process> runningProcesses = new ConcurrentHashMap<>();
+    private final Object processLifecycle = new Object();
+    private volatile boolean shuttingDown;
+
+    @jakarta.annotation.PreDestroy
+    public void stopOwnedExtractions() {
+        List<Process> owned;
+        synchronized (processLifecycle) {
+            shuttingDown = true;
+            for (var session : sessions.values()) {
+                if (Set.of("INSPECTING", "EXTRACTING", "PARSING_RESULTS").contains(session.getStatus())) {
+                    session.setStatus("CANCELLED");
+                    session.setStepDescription("Processamento interrompido pelo encerramento do aplicativo; pode ser retomado.");
+                    session.setProgressPercent(0);
+                    saveSessionState(session.getSessionId());
+                }
+            }
+            owned = new ArrayList<>(runningProcesses.values());
+            runningProcesses.clear();
+        }
+        for (Process process : owned) {
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+            try { process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        }
+    }
 
     public IngestionPipelineService(JdbcTemplate jdbcTemplate) {
         this(jdbcTemplate, null);
@@ -141,6 +167,7 @@ public class IngestionPipelineService {
     }
 
     public StagingSessionDTO runProcessing(String sessionId) {
+        if (shuttingDown) throw new IllegalStateException("Aplicativo em encerramento");
         QuestionAccessPolicy.requireUnmappedSourceRead(jdbcTemplate);
         StagingSessionDTO session = getSession(sessionId);
         if (session == null) {
@@ -240,6 +267,7 @@ public class IngestionPipelineService {
             Path outputDir) {
         StagingSessionDTO session = getSession(sessionId);
         if (session == null) return;
+        if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
 
         session.setStatus("EXTRACTING");
         session.setStepDescription("Executando extração nativa e análise de layout geométrico (PyMuPDF)");
@@ -273,11 +301,15 @@ public class IngestionPipelineService {
 
             logger.info("Executing pipeline command in background: {}", String.join(" ", command));
 
-            process = startExtraction(command, ingestionDir);
-            runningProcesses.put(sessionId, process);
+            synchronized (processLifecycle) {
+                if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
+                process = startExtraction(command, ingestionDir);
+                runningProcesses.put(sessionId, process);
+            }
 
             boolean finished = process.waitFor(180, java.util.concurrent.TimeUnit.SECONDS);
             runningProcesses.remove(sessionId);
+            if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
 
             if (!finished) {
                 process.destroyForcibly();

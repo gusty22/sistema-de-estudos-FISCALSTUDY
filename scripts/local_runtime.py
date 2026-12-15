@@ -154,6 +154,8 @@ def isolated_env(cfg):
                FISCALSTUDY_PYTHON=cfg['python'], FISCALSTUDY_RSCRIPT=cfg['rscript'],
                TEMP=cfg['artifactsDir'], TMP=cfg['artifactsDir'], TMPDIR=cfg['artifactsDir'])
     env['PATH'] = str(Path(cfg['javaHome'])/'bin') + os.pathsep + str(Path(cfg['rscript']).parent) + os.pathsep + env.get('PATH','')
+    if os.name == 'nt':
+        env.update(LC_ALL='C', LANG='C')
     if cfg.get('rLibs'):
         env['FISCALSTUDY_R_LIBS'] = cfg['rLibs']
         env['R_LIBS_USER'] = cfg['rLibs']
