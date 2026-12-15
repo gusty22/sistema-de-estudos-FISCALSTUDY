@@ -28,7 +28,7 @@ Use somente dados sintéticos. O perfil `isolated` fixa origem `AUTOMATED_TEST`,
 
 ```powershell
 node scripts/validate-backend.cjs -version
-./scripts/start-isolated.ps1 -Port 18080
+./scripts/start-isolated.ps1 -Port 18080 -FrontendPort 15173
 ```
 
 O launcher é offline e não instala ferramentas. Se faltarem dependências, use o Maven existente com JDK 17 para `mvn -f backend/pom.xml test-compile` antes de repetir. Falhas de escrita em OneDrive/permissões precisam ser resolvidas no ambiente; não redirecione a homologação para a base pessoal.
@@ -41,7 +41,7 @@ npm --prefix frontend ci --ignore-scripts
 node scripts/start-isolated-frontend.mjs 18080 15173
 ```
 
-Acesse `http://127.0.0.1:15173`. Esse launcher aplica o proxy `/api` para `127.0.0.1:18080` somente nessa instância e recusa porta de interface ocupada. Se mudar a porta backend, passe o mesmo número nos dois comandos. O `npm run dev` convencional continua apontando para 8080; não o use para homologar um backend isolado em 18080.
+Acesse `http://127.0.0.1:15173`. Esse launcher aplica o proxy `/api` para `127.0.0.1:18080` somente nessa instância e recusa porta de interface ocupada. O backend isolado permite as origens loopback da porta `-FrontendPort`; ao mudar portas, passe os mesmos números nos dois comandos. O `npm run dev` convencional continua apontando para 8080; não o use para homologar um backend isolado em 18080.
 
 ### Verificação
 
@@ -54,3 +54,5 @@ node --test scripts/test_isolated_frontend.mjs
 ```
 
 Os testes backend usam configurações sintéticas próprias, separadas de `db/` e das execuções isoladas. Resultado de fixture não demonstra aprendizagem pessoal. O uso `REAL_STUDY` permanece condicionado ao gate da [Issue #103](https://github.com/gusty22/sistema-de-estudos-FISCALSTUDY/issues/103) e à confirmação do mantenedor; não inicialize a configuração pessoal durante esta homologação.
+
+Se o checkout recusar saídas de subprocessos, `python scripts/validate-backend-temporary.py` executa a suíte com artefatos descartáveis mantendo os fontes no lugar. Use o `ARTIFACT_ROOT` impresso em `python scripts/homologate-isolated-http.py '<ARTIFACT_ROOT>' --pdf` para o fluxo HTTP sintético completo (esse Python deve ter PyMuPDF). `python scripts/validate-r-temporary.py` permite validar R com saídas descartáveis. Configure `FISCALSTUDY_RSCRIPT`/`FISCALSTUDY_R_LIBS` conforme a instalação existente. Não substitua essa homologação pela configuração pessoal. Evidências, limitações e comandos: [relatório da Frente A](docs/engineering/checkpoints/MVP_FRENTE_A_2026-12-15.md).

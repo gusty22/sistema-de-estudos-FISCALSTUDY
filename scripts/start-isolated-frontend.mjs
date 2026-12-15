@@ -1,4 +1,7 @@
 import { createRequire } from 'node:module';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const frontend = fileURLToPath(new URL('../frontend/', import.meta.url));
@@ -15,6 +18,7 @@ export async function startIsolatedFrontend({ backendPort = 18080, uiPort = 1517
   const { createServer } = await import(pathToFileURL(requireFrontend.resolve('vite')).href);
   const server = await createServer({
     root: frontend,
+    cacheDir: await mkdtemp(join(tmpdir(), 'fiscalstudy-vite-')),
     configLoader: 'runner',
     server: {
       host: '127.0.0.1', port: uiPort, strictPort: true,

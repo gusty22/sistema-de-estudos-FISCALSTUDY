@@ -84,6 +84,14 @@ public class StudySessionService {
         String disciplina = (String) sessionData.get("disciplina");
         String topicoId = (String) sessionData.get("topicoId");
         String materialId = (String) sessionData.get("materialId");
+        Optional<StudyMaterial> material = materialId == null || materialId.isBlank()
+                ? Optional.empty() : studyMaterialRepository.findById(materialId);
+        if (material.isPresent()) {
+            String materialConcurso = material.get().getConcursoId();
+            if (materialConcurso != null && !materialConcurso.isBlank() && !materialConcurso.equals(concursoId)) {
+                throw new IllegalArgumentException("O material não pertence ao concurso da sessão.");
+            }
+        }
         Number durationSec = (Number) sessionData.getOrDefault("durationSeconds", 0);
         Number paginasLidas = (Number) sessionData.getOrDefault("paginasLidas", 0);
         Number questoesFeitas = (Number) sessionData.getOrDefault("questoesFeitas", 0);
@@ -188,9 +196,8 @@ public class StudySessionService {
 
         // Atualiza progresso do material se materialId e páginas lidas foram fornecidos
         if ("REAL_STUDY".equals(origin) && materialId != null && !materialId.isBlank() && finalPaginasLidas > 0) {
-            Optional<StudyMaterial> matOpt = studyMaterialRepository.findById(materialId);
-            if (matOpt.isPresent()) {
-                StudyMaterial mat = matOpt.get();
+            if (material.isPresent()) {
+                StudyMaterial mat = material.get();
                 mat.setPaginaAtual(Math.min(mat.getTotalPaginas() > 0 ? mat.getTotalPaginas() : Integer.MAX_VALUE,
                         mat.getPaginaAtual() + finalPaginasLidas));
                 studyMaterialRepository.save(mat);

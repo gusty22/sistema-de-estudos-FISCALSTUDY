@@ -311,7 +311,7 @@ public class EditalImportService {
         }
 
         // Salva concurso
-        Concurso savedConcurso = concursoRepository.save(c);
+        Concurso savedConcurso = concursoRepository.create(c);
 
         EditalImportSummaryDTO editalSummary = null;
 

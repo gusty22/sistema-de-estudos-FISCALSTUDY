@@ -66,7 +66,7 @@ public class ConcursoController {
             c.setStatus("ACTIVE");
         }
 
-        Concurso saved = concursoRepository.save(c);
+        Concurso saved = concursoRepository.create(c);
         return ResponseEntity.ok(new ConcursoDTO(saved, concursoRepository.countAvailableQuestions(saved.getId())));
     }
 

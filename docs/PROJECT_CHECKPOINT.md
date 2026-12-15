@@ -1,5 +1,9 @@
 # FiscalStudy — checkpoint de retomada
 
+## Atualização de engenharia — 15/12/2026
+
+A evidência atual da Frente A do MVP está em [MVP_FRENTE_A_2026-12-15.md](engineering/checkpoints/MVP_FRENTE_A_2026-12-15.md), Issue #104 / PR draft #109, baseada na main `bc2908c`. Backend: 459 testes aprovados e fluxo HTTP com PDF sintético, retry, backup/restauração e reinício aprovados. O uso pessoal permanece condicionado aos gates de ambiente, interface e revisão descritos no relatório. O conteúdo abaixo é histórico de outubro, não representa o estado atual da main.
+
 Atualizado em 25/10/2026. Índice de evidências; não substitui testes nem encerra F01–F36.
 
 ## Onde paramos
