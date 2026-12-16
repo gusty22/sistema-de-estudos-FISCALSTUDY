@@ -48,4 +48,17 @@ class QuestionContestSelectionIntegrityTest {
         link("rejected","t-a","REJECTED");
         assertEquals(0,contests.countAvailableQuestions("a"));
     }
+    @Test void explicitlySharedQuestionIsAvailableOnceInEachAuthorizedContest() {
+        link("shared","t-b","CONFIRMED");
+        assertEquals(1,repository.findQuestionBatch(null,"a",null,null,true,10).size());
+        assertEquals(1,repository.findQuestionBatch(null,"b",null,null,true,10).size());
+        var contests=new ConcursoRepositoryImpl(jdbc);
+        assertEquals(1,contests.countAvailableQuestions("a"));
+        assertEquals(1,contests.countAvailableQuestions("b"));
+    }
+    @Test void unclassifiedQuestionIsNotAdmittedByMatchingMetadata() {
+        jdbc.update("INSERT INTO questions(id,enunciado,options_json,correct_option,gabarito_status,disciplina,orgao,cargo,status) SELECT 'unclassified',enunciado,options_json,correct_option,gabarito_status,disciplina,orgao,cargo,status FROM questions WHERE id='q'");
+        assertEquals(java.util.List.of("q"),repository.findQuestionBatch(null,"a",null,null,true,10).stream().map(com.fiscalstudy.backend.domain.Question::getId).toList());
+        assertEquals(1,new ConcursoRepositoryImpl(jdbc).countAvailableQuestions("a"));
+    }
 }

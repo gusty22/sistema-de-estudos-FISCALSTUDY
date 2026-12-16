@@ -40,7 +40,16 @@ public class IngestionPipelineService {
     private final Map<String, List<StagingQuestionDTO>> sessionQuestions = new ConcurrentHashMap<>();
     private final Map<String, Process> runningProcesses = new ConcurrentHashMap<>();
     private final Object processLifecycle = new Object();
+    private final Set<String> processingSessions = new HashSet<>();
     private volatile boolean shuttingDown;
+
+    private void terminateOwnedProcess(Process process) {
+        if (process == null || !process.isAlive()) return;
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
+        try { process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS); }
+        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+    }
 
     private void saveProcessingFailure(String sessionId, StagingSessionDTO session, String message) {
         synchronized (processLifecycle) {
@@ -65,14 +74,8 @@ public class IngestionPipelineService {
                 }
             }
             owned = new ArrayList<>(runningProcesses.values());
-            runningProcesses.clear();
         }
-        for (Process process : owned) {
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly();
-            try { process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS); }
-            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
-        }
+        owned.forEach(this::terminateOwnedProcess);
     }
 
     public IngestionPipelineService(JdbcTemplate jdbcTemplate) {
@@ -176,95 +179,105 @@ public class IngestionPipelineService {
     }
 
     public StagingSessionDTO runProcessing(String sessionId) {
-        if (shuttingDown) throw new IllegalStateException("Aplicativo em encerramento");
-        QuestionAccessPolicy.requireUnmappedSourceRead(jdbcTemplate);
-        StagingSessionDTO session = getSession(sessionId);
-        if (session == null) {
-            throw new IllegalArgumentException("Sessão não encontrada: " + sessionId);
-        }
-
-        session.setStatus("INSPECTING");
-        session.setStepDescription("Iniciando inspeção e análise documental");
-        session.setProgressPercent(10);
-
-        Path sessionDir = stagingRoot.resolve(sessionId);
-        Path uploadsDir = sessionDir.resolve("uploads");
-        Path outputDir = sessionDir.resolve("output");
-
-        // Localiza prova, gabarito e edital nos uploads priorizando o papel (role) declarado
-        File examFile = null;
-        File answerKeyFile = null;
-        File editalFile = null;
-
-        if (session.getDocuments() != null && !session.getDocuments().isEmpty()) {
-            for (StagingSessionDTO.StagingDocumentDTO doc : session.getDocuments()) {
-                String role = doc.getRole() != null ? doc.getRole().toUpperCase() : "";
-                // Localizar arquivo físico correspondente na pasta de uploads
-                File[] matchingFiles = uploadsDir.toFile().listFiles((dir, name) -> name.startsWith(doc.getId()));
-                File physical = (matchingFiles != null && matchingFiles.length > 0) ? matchingFiles[0] : null;
-                if (physical == null || !physical.exists()) continue;
-
-                if (role.contains("GAB")) {
-                    answerKeyFile = physical;
-                } else if (role.contains("EDITAL") || role.contains("ANEXO")) {
-                    editalFile = physical;
-                } else if (role.contains("PROVA") || role.contains("EXAM")) {
-                    examFile = physical;
-                }
+        synchronized (processLifecycle) {
+            if (shuttingDown) throw new IllegalStateException("Aplicativo em encerramento");
+            QuestionAccessPolicy.requireUnmappedSourceRead(jdbcTemplate);
+            StagingSessionDTO session = getSession(sessionId);
+            if (session == null) {
+                throw new IllegalArgumentException("Sessão não encontrada: " + sessionId);
             }
-        }
+            if (processingSessions.contains(sessionId)) return session;
 
-        // Fallback heurístico caso os papéis não tenham sido declarados
-        if (examFile == null || answerKeyFile == null) {
-            File[] files = uploadsDir.toFile().listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    String fname = f.getName().toLowerCase();
-                    if (answerKeyFile == null && (fname.contains("gabarito") || fname.contains("gab_def") || fname.contains("gab"))) {
-                        answerKeyFile = f;
-                    } else if (editalFile == null && (fname.contains("edital") || fname.contains("anexo") || fname.contains("conteudo"))) {
-                        editalFile = f;
-                    } else if (examFile == null && fname.endsWith(".pdf") && !fname.contains("edital") && !fname.contains("gabarito")) {
-                        examFile = f;
+            session.setStatus("INSPECTING");
+            session.setStepDescription("Iniciando inspeção e análise documental");
+            session.setProgressPercent(10);
+
+            Path sessionDir = stagingRoot.resolve(sessionId);
+            Path uploadsDir = sessionDir.resolve("uploads");
+            Path outputDir = sessionDir.resolve("output");
+
+            // Localiza prova, gabarito e edital nos uploads priorizando o papel (role) declarado
+            File examFile = null;
+            File answerKeyFile = null;
+            File editalFile = null;
+
+            if (session.getDocuments() != null && !session.getDocuments().isEmpty()) {
+                for (StagingSessionDTO.StagingDocumentDTO doc : session.getDocuments()) {
+                    String role = doc.getRole() != null ? doc.getRole().toUpperCase() : "";
+                    // Localizar arquivo físico correspondente na pasta de uploads
+                    File[] matchingFiles = uploadsDir.toFile().listFiles((dir, name) -> name.startsWith(doc.getId()));
+                    File physical = (matchingFiles != null && matchingFiles.length > 0) ? matchingFiles[0] : null;
+                    if (physical == null || !physical.exists()) continue;
+
+                    if (role.contains("GAB")) {
+                        answerKeyFile = physical;
+                    } else if (role.contains("EDITAL") || role.contains("ANEXO")) {
+                        editalFile = physical;
+                    } else if (role.contains("PROVA") || role.contains("EXAM")) {
+                        examFile = physical;
                     }
                 }
             }
-        }
 
-        if (examFile == null && editalFile != null) {
-            session.setStatus("FAILED");
-            session.setErrorMessage("Foi recebido um edital, mas nenhuma prova foi selecionada para extração de questões. Para verticalizar o edital, utilize o módulo de Edital.");
+            // Fallback heurístico caso os papéis não tenham sido declarados
+            if (examFile == null || answerKeyFile == null) {
+                File[] files = uploadsDir.toFile().listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        String fname = f.getName().toLowerCase();
+                        if (answerKeyFile == null && (fname.contains("gabarito") || fname.contains("gab_def") || fname.contains("gab"))) {
+                            answerKeyFile = f;
+                        } else if (editalFile == null && (fname.contains("edital") || fname.contains("anexo") || fname.contains("conteudo"))) {
+                            editalFile = f;
+                        } else if (examFile == null && fname.endsWith(".pdf") && !fname.contains("edital") && !fname.contains("gabarito")) {
+                            examFile = f;
+                        }
+                    }
+                }
+            }
+
+            if (examFile == null && editalFile != null) {
+                session.setStatus("FAILED");
+                session.setErrorMessage("Foi recebido um edital, mas nenhuma prova foi selecionada para extração de questões. Para verticalizar o edital, utilize o módulo de Edital.");
+                saveSessionState(sessionId);
+                return session;
+            }
+
+            if (examFile == null) {
+                session.setStatus("FAILED");
+                session.setErrorMessage("Nenhum arquivo de prova válido encontrado na sessão para processamento.");
+                saveSessionState(sessionId);
+                return session;
+            }
+
+            String cargoCodigo = "532";
+            if (session.getMetadata() != null && session.getMetadata().containsKey("cargo_codigo")) {
+                cargoCodigo = String.valueOf(session.getMetadata().get("cargo_codigo"));
+            }
+
+            session.setStatus("INSPECTING");
+            session.setStepDescription("Iniciando inspeção e análise documental geométrica");
+            session.setProgressPercent(15);
             saveSessionState(sessionId);
+
+            // Execução genuinamente assíncrona em background via CompletableFuture
+            final File finalExamFile = examFile;
+            final File finalAnswerKeyFile = answerKeyFile;
+            final String finalCargoCodigo = cargoCodigo;
+
+            processingSessions.add(sessionId);
+            try {
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    doExecutePipeline(sessionId, finalExamFile, finalAnswerKeyFile, finalCargoCodigo, sessionDir, outputDir);
+                });
+            } catch (RuntimeException failure) {
+                processingSessions.remove(sessionId);
+                saveProcessingFailure(sessionId, session, failure.getMessage());
+                throw failure;
+            }
+
             return session;
         }
-
-        if (examFile == null) {
-            session.setStatus("FAILED");
-            session.setErrorMessage("Nenhum arquivo de prova válido encontrado na sessão para processamento.");
-            saveSessionState(sessionId);
-            return session;
-        }
-
-        String cargoCodigo = "532";
-        if (session.getMetadata() != null && session.getMetadata().containsKey("cargo_codigo")) {
-            cargoCodigo = String.valueOf(session.getMetadata().get("cargo_codigo"));
-        }
-
-        session.setStatus("INSPECTING");
-        session.setStepDescription("Iniciando inspeção e análise documental geométrica");
-        session.setProgressPercent(15);
-        saveSessionState(sessionId);
-
-        // Execução genuinamente assíncrona em background via CompletableFuture
-        final File finalExamFile = examFile;
-        final File finalAnswerKeyFile = answerKeyFile;
-        final String finalCargoCodigo = cargoCodigo;
-
-        java.util.concurrent.CompletableFuture.runAsync(() -> {
-            doExecutePipeline(sessionId, finalExamFile, finalAnswerKeyFile, finalCargoCodigo, sessionDir, outputDir);
-        });
-
-        return session;
     }
 
     private void doExecutePipeline(
@@ -274,9 +287,11 @@ public class IngestionPipelineService {
             String cargoCodigo,
             Path sessionDir,
             Path outputDir) {
-        StagingSessionDTO session = getSession(sessionId);
-        if (session == null) return;
-        synchronized (processLifecycle) {
+        StagingSessionDTO session = sessions.get(sessionId);
+        Process process = null;
+        try {
+            if (session == null) return;
+            synchronized (processLifecycle) {
             if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
             session.setStatus("EXTRACTING");
             session.setStepDescription("Executando extração nativa e análise de layout geométrico (PyMuPDF)");
@@ -284,8 +299,6 @@ public class IngestionPipelineService {
             saveSessionState(sessionId);
         }
 
-        Process process = null;
-        try {
             String pythonPath = findPythonExecutable();
             File ingestionDir = findIngestionDir();
 
@@ -318,7 +331,6 @@ public class IngestionPipelineService {
             }
 
             boolean finished = process.waitFor(180, java.util.concurrent.TimeUnit.SECONDS);
-            runningProcesses.remove(sessionId);
             if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
 
             if (!finished) {
@@ -433,13 +445,20 @@ public class IngestionPipelineService {
                 saveSessionState(sessionId);
             }
         } catch (Exception e) {
-            runningProcesses.remove(sessionId);
-            if (process != null && process.isAlive()) {
-                process.destroyForcibly();
-            }
+            if (session == null) return;
             if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
             logger.error("Exception during background pipeline execution", e);
             saveProcessingFailure(sessionId, session,"Erro durante processamento: " + e.getMessage());
+        } finally {
+            terminateOwnedProcess(process);
+            synchronized (processLifecycle) {
+                if (process == null || !process.isAlive()) {
+                    if (process != null) runningProcesses.remove(sessionId, process);
+                    processingSessions.remove(sessionId);
+                } else {
+                    logger.error("Extraction still alive; session {} remains reserved", sessionId);
+                }
+            }
         }
     }
 
@@ -455,10 +474,10 @@ public class IngestionPipelineService {
             session.setStepDescription("Processamento cancelado pelo usuário.");
             session.setProgressPercent(0);
             saveSessionState(sessionId);
-            proc = runningProcesses.remove(sessionId);
+            proc = runningProcesses.get(sessionId);
         }
         if (proc != null && proc.isAlive()) {
-            proc.destroyForcibly();
+            terminateOwnedProcess(proc);
             logger.info("Process for session {} forcibly terminated by user cancellation", sessionId);
         }
 
