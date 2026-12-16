@@ -15,6 +15,8 @@ A arquitetura do FiscalStudy foi desenhada para garantir escalabilidade e rastre
 
 ## Instruções de Uso
 
+Inicialização conjunta com JDK 17/Python selecionados, diretórios externos ao código, preflight e encerramento seguro: [roteiro local da Fase 3](docs/engineering/LOCAL_RUNTIME.md). Comece com `./scripts/start-local.ps1 doctor`; o padrão é synthetic. O roteiro também descreve integração humana e preparação pessoal separada.
+
 ### Pré-requisitos
 - JDK 17 (o `pom.xml` compila para Java 17; conferir `JAVA_HOME`, não apenas `java` no PATH)
 - Node.js 20.19+ na linha 20, ou 22.12+ (requisito do Vite/plugin React/oxlint no lockfile)
