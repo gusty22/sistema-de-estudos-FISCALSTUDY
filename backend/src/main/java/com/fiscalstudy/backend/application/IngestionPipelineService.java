@@ -334,7 +334,7 @@ public class IngestionPipelineService {
             if (shuttingDown || "CANCELLED".equals(session.getStatus())) return;
 
             if (!finished) {
-                process.destroyForcibly();
+                terminateOwnedProcess(process);
                 saveProcessingFailure(sessionId, session,"Tempo limite excedido: o processamento da prova ultrapassou 180 segundos e foi abortado com segurança.");
                 return;
             }
