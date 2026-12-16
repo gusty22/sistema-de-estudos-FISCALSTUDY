@@ -10,6 +10,16 @@ const handler = stripTypeScriptTypes(source.slice(start, source.indexOf('\n  };'
 const helper = new URL('../src/utils/contestCreation.ts', import.meta.url);
 const operation = existsSync(helper) ? await import(helper.href) : {};
 
+test('real conflicts preserve the server detail and HTTP 409 without adopting another record', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options = {}) => options.method === 'POST'
+    ? Response.json({ message: 'Synthetic scope conflict detail' }, { status: 409 })
+    : Response.json({ id: 'foreign', nome: 'Other' });
+  try {
+    await assert.rejects(operation.createOrRecoverContest({ nome: 'Synthetic' }, { current: null }, {}), /HTTP 409.*Synthetic scope conflict detail/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('independent creations with identical metadata keep distinct operation identities', async () => {
   const originalFetch = globalThis.fetch;
   const ids = [];
