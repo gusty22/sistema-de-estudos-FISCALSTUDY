@@ -5,7 +5,7 @@ status: "IMPLEMENTED"
 agent: "Codex"
 branch: "fix/phase3-replay-contracts"
 created_at: "2026-12-15T11:50:44-03:00"
-updated_at: "2026-12-15T11:55:47-03:00"
+updated_at: "2026-12-16T15:20:56-03:00"
 modules: []
 ---
 
@@ -16,7 +16,7 @@ modules: []
 - **Agente**: `Codex`
 - **Branch**: `fix/phase3-replay-contracts`
 - **Abertura**: `2026-12-15T11:50:44-03:00`
-- **Última Atualização**: `2026-12-15T11:55:47-03:00`
+- **Última Atualização**: `2026-12-16T15:20:56-03:00`
 - **Módulos Afetados**: N/A
 
 ## Objetivo
@@ -29,24 +29,24 @@ Corrigir apenas incompatibilidades novas de retry409 e publicacao atomica na Iss
 ACK perdido e409 reproduzidos; hash de metadados confundia operacoes independentes; cinco defeitos de publicacao reproduzidos
 
 ## Alterações Implementadas
-PR115 sobre111: nonce exclusivo, payload/plano congelados, recibo atomico append-only, ordenacao canonica, filtro de materiais, backups unicos e imutabilidade publicada
+Reconciliada por merge com111em8c75a98; mensagens409 e UX preservadas; nonce por operacao e publicacao idempotente/atomica com conteudo imutavel
 
 ## Testes
-Wizard3 PASS; publicacao10 PASS; frontend integrado132 PASS; TypeScript/build PASS
+4wizard;133frontend;28Python com10publicacao; TypeScript/build/lint sem erros; gate integrado472backend/1151R eHTTP/PDF PASS na composicao, sem atribuir resultados aHEADs de documentacao posteriores
 
 ## Evidências de Validação
-PR115 e composicao local descartavel
+PR115; relatorioPHASE3_2026-12-16 naPR114 com manifestos porSHA
 
 ## Decisões Técnicas
 Nenhuma decisão técnica registrada.
 
 ## Pendências e Bloqueios
-Gate integrado final, revisao final e CI atualizado
+Revisao/integracao humana, CI final e margem de armazenamento; usoREAL nao iniciado
 
 ## Próxima Ação
-Iniciar implementação
+Integrar pela ordem do roteiro aposGO humano
 
 ## Rastreamento de Git e PR
-- **PR**: N/A
+- **PR**: https://github.com/gusty22/sistema-de-estudos-FISCALSTUDY/pull/115
 - **Commits Relacionados**:
 - Nenhum commit registrado
