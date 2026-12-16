@@ -5,7 +5,7 @@ status: "IMPLEMENTED"
 agent: "Codex"
 branch: "fix/phase3-local-runtime-112"
 created_at: "2026-12-15T11:49:01-03:00"
-updated_at: "2026-12-16T15:12:29-03:00"
+updated_at: "2026-12-16T15:20:47-03:00"
 modules: []
 ---
 
@@ -16,7 +16,7 @@ modules: []
 - **Agente**: `Codex`
 - **Branch**: `fix/phase3-local-runtime-112`
 - **Abertura**: `2026-12-15T11:49:01-03:00`
-- **Última Atualização**: `2026-12-16T15:12:29-03:00`
+- **Última Atualização**: `2026-12-16T15:20:47-03:00`
 - **Módulos Afetados**: N/A
 
 ## Objetivo
@@ -32,19 +32,19 @@ Retomada16/12 preservou9 commits runtime e3replay antes de fetch; selecao indevi
 Selecao e contagem usam vinculos atuaisCONFIRMED; compartilhamento explicito permitido; admissao exclusiva e limpeza garantida de extracoes; launcher e guia operacional completos
 
 ## Testes
-18 especificos PASS; backend472 PASS em9b6aa05; frontend133 e Python28 PASS; TypeScript/build PASS; R e HTTP finais em curso
+472backend,133frontend,28Python,1151R,3canarios PASS; HTTP/PDF/JSON/revisao/isolamento/backup/restart e launcher PASS. Cada resultado vinculado ao SHA no manifesto.
 
 ## Evidências de Validação
-Artefatos LocalAppData/FiscalStudy/synthetic/artifacts; bundle preserved-20261216; PR114
+docs/engineering/checkpoints/PHASE3_2026-12-16.md e .evidence.json; PR114; bundles e logs locais sinteticos
 
 ## Decisões Técnicas
 Nenhuma decisão técnica registrada.
 
 ## Pendências e Bloqueios
-Concluir HTTP/PDF,R e publicacao final/CI; integracao humana e autorizacaoREAL
+Integracao humana; checks exigidos no HEAD final; margem estavel em C. NO-GO operacional atual; nenhuma sessaoREAL iniciada.
 
 ## Próxima Ação
-Concluir os gates em andamento e publicar relatorio final
+Revisar PRs114/115 e integrar somente pelo mantenedor apos gates ambientais
 
 ## Rastreamento de Git e PR
 - **PR**: https://github.com/gusty22/sistema-de-estudos-FISCALSTUDY/pull/114
