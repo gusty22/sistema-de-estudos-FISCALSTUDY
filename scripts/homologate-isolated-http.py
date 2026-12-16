@@ -166,7 +166,8 @@ try:
     revision_id=scalar('SELECT id FROM revision_calendar WHERE concurso_id=? ORDER BY data_agendada LIMIT 1',(b,))
     request('GET','/api/v1/revisoes/'+revision_id+'/execucao')
     request('POST','/api/v1/revisoes/'+revision_id+'/tentativa',{'recuperouComSucesso':True,'nivelConfianca':3,'respostaEvocacao':'Synthetic recall','tempoSegundos':10,'sessionId':session})
-    request('POST','/api/v1/revisoes/'+revision_id+'/concluir',{'taxaAcerto':1,'sessionId':session})
+    # Recording recall already completes the revision. A second completion is refused.
+    request('POST','/api/v1/revisoes/'+revision_id+'/concluir',{'taxaAcerto':1,'sessionId':session},404)
     assert request('GET','/api/v1/revisoes/agenda?concursoId='+b)['concluidas']
     assert scalar('SELECT COUNT(*) FROM revision_calendar WHERE concurso_id=?',(a,))==0
     print('PASS live HTTP: scoped batches, review scheduling/execution/completion, separate contest history')
