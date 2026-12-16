@@ -1,0 +1,4 @@
+# One historical false positive: verified Git blob SHA-1 for LocalAccessFilter.java.
+# The current evidence schema separates paths from hashes. No rule/path is disabled.
+# See docs/engineering/checkpoints/PHASE3_2026-12-16.md.
+0cba936ae370c91d00c346f6110b25b7b5278536:docs/engineering/checkpoints/PHASE3_2026-12-16.evidence.json:generic-api-key:104

@@ -97,31 +97,100 @@
       "log_sha256": "aaa26fcf7c15736e2935faaeccd1e7e73cee2dad46beda49d74e6d4a4648d6f0"
     }
   ],
-  "source_blobs": {
-    "backend/src/main/java/com/fiscalstudy/backend/application/IngestionPipelineService.java": "deac38248378c6407bba55b14977a2aa8d21ef68",
-    "backend/src/main/java/com/fiscalstudy/backend/application/StagingDatabaseService.java": "e3f4d1aad1833f277c6b122ae3f5df7c28aad322",
-    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/config/DatabasePaths.java": "e0a06f602eb823916fe0314d437e7bca6f3eb133",
-    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/LocalAccessFilter.java": "05a5b66c1dde2a9eaab0b3a8d4ca9ff8fe138dbb",
-    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/RuntimeControlController.java": "5992b763109790a3c2ad10e8457919072f6da382",
-    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/out/persistence/ConcursoRepositoryImpl.java": "3d52abd5e583e54c880f8ff64ff9a26dadedbb9b",
-    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/out/persistence/QuestionRepositoryImpl.java": "42ac3add71cd0547f837f53e9753a49918f4ec66",
-    "backend/src/test/java/com/fiscalstudy/backend/application/IngestionConcurrencyTest.java": "a6fc95c29781a4386d3b1f91575afd6ee72352ec",
-    "backend/src/test/java/com/fiscalstudy/backend/application/IngestionShutdownTest.java": "bdd1c89a853970204f6ef4907edde379bcb8e4ff",
-    "backend/src/test/java/com/fiscalstudy/backend/application/StagingPublicationEnvironmentTest.java": "9f0ebaad8a2f8a775cd0a38f8bbd0464b63bbbb5",
-    "backend/src/test/java/com/fiscalstudy/backend/infrastructure/config/OperationalDirectoriesTest.java": "38a56b84f827ead5498cf2ce11d9e784cfd86b7f",
-    "backend/src/test/java/com/fiscalstudy/backend/infrastructure/in/web/EditalPostEditalAndEditingIntegrationTest.java": "5e99c61d37927700addc9686228c849f8dd77057",
-    "backend/src/test/java/com/fiscalstudy/backend/infrastructure/out/persistence/QuestionContestSelectionIntegrityTest.java": "a2acd48c1dbfcacb586a8da6e821a24fde6db48e",
-    "scripts/diagnose-local-storage.py": "1228ec3c598ef822b21d67ef1b3a2fcc044112cc",
-    "scripts/homologate-isolated-http.py": "c59c693454c816bc483b05b3f5b1fdafb3b9889a",
-    "scripts/local_runtime.py": "28650986625a4438231a7d7b92e2b7ac8b0b4053",
-    "scripts/start-isolated-frontend.mjs": "e5aad0bc0493878aabf0e9c09e6df441fd452b7c",
-    "scripts/start-local.ps1": "d4e6e253378b1c8aae7f872180276f52244b9044",
-    "scripts/validate-backend-temporary.py": "2be30d9740149b3d6a652002a529246c7ed63edf",
-    "frontend/src/components/onboarding/AssistenteObjetivoWizard.tsx": "bdcff81914688b0f4aa1366cfc725da788d0d4ec",
-    "frontend/src/utils/contestCreation.ts": "5f713ca5135b274a518820819ce3d0bf96492edf",
-    "frontend/tests/wizard-creation-retry.test.mjs": "e0f5928e3d724cf67b889ca9b6e84ee633f96470",
-    "ingestion/publish_verified.py": "ec506a79db1cf1f307b092a1e98f54c9c63e1dfb"
-  },
+  "source_blobs": [
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/application/IngestionPipelineService.java",
+      "git_blob_sha1": "deac38248378c6407bba55b14977a2aa8d21ef68"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/application/StagingDatabaseService.java",
+      "git_blob_sha1": "e3f4d1aad1833f277c6b122ae3f5df7c28aad322"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/config/DatabasePaths.java",
+      "git_blob_sha1": "e0a06f602eb823916fe0314d437e7bca6f3eb133"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/LocalAccessFilter.java",
+      "git_blob_sha1": "05a5b66c1dde2a9eaab0b3a8d4ca9ff8fe138dbb"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/RuntimeControlController.java",
+      "git_blob_sha1": "5992b763109790a3c2ad10e8457919072f6da382"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/out/persistence/ConcursoRepositoryImpl.java",
+      "git_blob_sha1": "3d52abd5e583e54c880f8ff64ff9a26dadedbb9b"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/out/persistence/QuestionRepositoryImpl.java",
+      "git_blob_sha1": "42ac3add71cd0547f837f53e9753a49918f4ec66"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/application/IngestionConcurrencyTest.java",
+      "git_blob_sha1": "a6fc95c29781a4386d3b1f91575afd6ee72352ec"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/application/IngestionShutdownTest.java",
+      "git_blob_sha1": "bdd1c89a853970204f6ef4907edde379bcb8e4ff"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/application/StagingPublicationEnvironmentTest.java",
+      "git_blob_sha1": "9f0ebaad8a2f8a775cd0a38f8bbd0464b63bbbb5"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/infrastructure/config/OperationalDirectoriesTest.java",
+      "git_blob_sha1": "38a56b84f827ead5498cf2ce11d9e784cfd86b7f"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/infrastructure/in/web/EditalPostEditalAndEditingIntegrationTest.java",
+      "git_blob_sha1": "5e99c61d37927700addc9686228c849f8dd77057"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/infrastructure/out/persistence/QuestionContestSelectionIntegrityTest.java",
+      "git_blob_sha1": "a2acd48c1dbfcacb586a8da6e821a24fde6db48e"
+    },
+    {
+      "path": "scripts/diagnose-local-storage.py",
+      "git_blob_sha1": "1228ec3c598ef822b21d67ef1b3a2fcc044112cc"
+    },
+    {
+      "path": "scripts/homologate-isolated-http.py",
+      "git_blob_sha1": "c59c693454c816bc483b05b3f5b1fdafb3b9889a"
+    },
+    {
+      "path": "scripts/local_runtime.py",
+      "git_blob_sha1": "28650986625a4438231a7d7b92e2b7ac8b0b4053"
+    },
+    {
+      "path": "scripts/start-isolated-frontend.mjs",
+      "git_blob_sha1": "e5aad0bc0493878aabf0e9c09e6df441fd452b7c"
+    },
+    {
+      "path": "scripts/start-local.ps1",
+      "git_blob_sha1": "d4e6e253378b1c8aae7f872180276f52244b9044"
+    },
+    {
+      "path": "scripts/validate-backend-temporary.py",
+      "git_blob_sha1": "2be30d9740149b3d6a652002a529246c7ed63edf"
+    },
+    {
+      "path": "frontend/src/components/onboarding/AssistenteObjetivoWizard.tsx",
+      "git_blob_sha1": "bdcff81914688b0f4aa1366cfc725da788d0d4ec"
+    },
+    {
+      "path": "frontend/src/utils/contestCreation.ts",
+      "git_blob_sha1": "5f713ca5135b274a518820819ce3d0bf96492edf"
+    },
+    {
+      "path": "frontend/tests/wizard-creation-retry.test.mjs",
+      "git_blob_sha1": "e0f5928e3d724cf67b889ca9b6e84ee633f96470"
+    },
+    {
+      "path": "ingestion/publish_verified.py",
+      "git_blob_sha1": "ec506a79db1cf1f307b092a1e98f54c9c63e1dfb"
+    }
+  ],
   "R_tree": "3e3f7271e195114f40f4257f37d6c0cf8e43f617",
   "free_bytes_at_record": 347160576,
   "operational_decision": "NO-GO until human integration, final required CI and stable storage margin",
@@ -133,6 +202,7 @@
     "Results belong to execution commits listed, not inferred from later documentation HEADs.",
     "HTTP-only script refinements after backend execution did not change backend source blobs.",
     "R source tree is identical across listed composition commits.",
-    "Logs are synthetic local artifacts; no runtime token is versioned."
+    "Logs are synthetic local artifacts; no runtime token is versioned.",
+    "One historical Gitleaks false positive is a verified Git source-object hash, scoped by immutable commit/file/rule/line fingerprint. Paths and hashes are separate in this schema."
   ]
 }
