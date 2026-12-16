@@ -4,6 +4,15 @@ export interface ContestCreationOperation {
   current: { id: string; canonical: string; result?: ConcursoItem } | null;
 }
 
+async function serverMessage(response: Response): Promise<string> {
+  try {
+    const error = await response.clone().json();
+    return typeof error?.message === 'string' ? error.message : '';
+  } catch {
+    return response.text().catch(() => '');
+  }
+}
+
 /** Identity belongs to a frozen operation, never to reusable contest metadata. */
 export async function createOrRecoverContest(payload: Record<string, unknown>, operation: ContestCreationOperation, plan: unknown): Promise<ConcursoItem> {
   const canonical = JSON.stringify({ payload, plan });
@@ -26,9 +35,10 @@ export async function createOrRecoverContest(payload: Record<string, unknown>, o
           return operation.current.result;
         }
     }
-    throw new Error('Conflito ao cadastrar objetivo. O registro existente difere desta solicitação.');
+    const detail = await serverMessage(response);
+    throw new Error(`Conflito ao cadastrar objetivo (HTTP 409). ${detail || 'O registro existente difere desta solicitação.'}`);
   }
-  if (!response.ok) throw new Error(`Falha ao cadastrar o objetivo no servidor (${response.status}).`);
+  if (!response.ok) throw new Error(await serverMessage(response) || `Falha ao cadastrar o objetivo no servidor (HTTP ${response.status}).`);
   const record = await response.json();
   if (record.id !== id) throw new Error('O servidor retornou uma identidade de objetivo inesperada.');
   operation.current.result = record as ConcursoItem;
