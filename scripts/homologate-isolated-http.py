@@ -137,7 +137,7 @@ try:
     request('POST', '/api/v1/question-classification/questions/'+staged['id'], {'topicId':curriculum['topicos'][0]['id'], 'status':'CONFIRMED', 'confidence':1, 'origin':'HUMAN', 'reviewer':'SYNTHETIC_TEST_FIXTURE','evidence':'Synthetic JSON contract test only'})
     assert scalar('SELECT COUNT(*) FROM question_topic_classifications qc JOIN edital_topicos t ON qc.topic_id=t.id WHERE qc.question_id=? AND t.concurso_id=?',(staged['id'],a))==0
     assert request('GET','/api/v1/questions/batch?concursoId='+a)==[]
-    scoped_ids={q['id'] for q in request('GET','/api/v1/questions/batch?concursoId='+b)}
+    scoped_ids={q['questionId'] for q in request('GET','/api/v1/questions/batch?concursoId='+b)}
     assert {'http-q',staged['id']} <= scoped_ids
     assert request('POST',publication_path,{}) == published
     assert len(request('GET', '/api/v1/question-classification/questions/http-q')) == 1
