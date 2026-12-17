@@ -359,12 +359,12 @@ export const AuditCockpit: React.FC<AuditCockpitProps> = ({
   return (
     <div className="audit-cockpit-overlay">
       {/* 1. Header do Cockpit */}
-      <header className="audit-cockpit-header">
-        <div className="audit-cockpit-title-group">
+      <header className="audit-cockpit-header" style={{ flexWrap: 'wrap', gap: '0.5rem', height: 'auto', minHeight: '56px', padding: '0.5rem 1rem' }}>
+        <div className="audit-cockpit-title-group" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           <button
             className="btn btn-secondary"
             onClick={handleRequestClose}
-            style={{ padding: '5px 12px', fontSize: '0.82rem', borderColor: 'rgba(255,255,255,0.2)' }}
+            style={{ padding: '5px 12px', fontSize: '0.82rem', borderColor: 'rgba(255,255,255,0.2)', flexShrink: 0 }}
             title="Sair do modo focado de auditoria"
           >
             ← Sair da Auditoria

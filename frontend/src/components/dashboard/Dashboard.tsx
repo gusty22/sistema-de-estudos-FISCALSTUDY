@@ -196,9 +196,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
       })
       .then((data) => {
         if (!isCurrent()) return;
-        setEditaisCount(Array.isArray(data?.editais) ? data.editais.length : 0);
+        const scopedEditais = Array.isArray(data?.editais)
+          ? data.editais.filter((e: any) => e.concursoId === activeConcurso.id)
+          : [];
+        setEditaisCount(scopedEditais.length);
         if (data && Array.isArray(data.topicos)) {
-          setTopics(data.topicos);
+          const scoped = data.topicos.filter((t: any) => t.concursoId === activeConcurso.id);
+          setTopics(scoped);
         } else {
           setTopics([]);
         }

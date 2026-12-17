@@ -224,10 +224,10 @@ export default function MeusConcursos({
 
       {/* Grid de Objetivos */}
       <div className="goals-grid">
-        {concursos.map((goal, idx) => {
+        {concursos.map((goal) => {
           const isActiveConcursoGlobal = goal.id === activeConcursoId;
           const isPaused = goal.status === 'ARCHIVED' || goal.status === 'PAUSED';
-          const estimatedProgress = Math.min(85, Math.max(15, 20 + (idx * 22) % 65));
+          const questionsAvailable = goal.availableQuestionsCount ?? 0;
 
           return (
             <div
@@ -262,13 +262,13 @@ export default function MeusConcursos({
 
                 <div className="goals-progress-section">
                   <div className="goals-progress-header">
-                    <span style={{ color: 'var(--calm-text-muted)' }}>Cobertura do Edital</span>
-                    <span>{estimatedProgress}%</span>
+                    <span style={{ color: 'var(--calm-text-muted)' }}>Questões Disponíveis</span>
+                    <span>{questionsAvailable}</span>
                   </div>
                   <div className="goals-progress-track">
                     <div
                       className="goals-progress-bar"
-                      style={{ width: `${estimatedProgress}%` }}
+                      style={{ width: `${questionsAvailable > 0 ? Math.min(100, questionsAvailable) : 0}%` }}
                     />
                   </div>
                 </div>
@@ -409,34 +409,34 @@ export default function MeusConcursos({
               <div className="goals-detail-metrics-grid">
                 <div className="goals-detail-metric-card">
                   <div className="goals-detail-metric-label">
-                    <span>Disciplinas</span>
+                    <span>Questões Disponíveis</span>
                     <Layers className="w-4 h-4 text-stone-400" />
                   </div>
-                  <div className="goals-detail-metric-value">12</div>
+                  <div className="goals-detail-metric-value">{selectedGoal.availableQuestionsCount ?? 0}</div>
                 </div>
 
                 <div className="goals-detail-metric-card">
                   <div className="goals-detail-metric-label">
-                    <span>Materiais Vinculados</span>
+                    <span>Banca</span>
                     <BookOpen className="w-4 h-4 text-stone-400" />
                   </div>
-                  <div className="goals-detail-metric-value">24</div>
+                  <div className="goals-detail-metric-value" style={{ fontSize: '1.05rem' }}>{selectedGoal.banca || 'A definir'}</div>
                 </div>
 
                 <div className="goals-detail-metric-card">
                   <div className="goals-detail-metric-label">
-                    <span>Cobertura (Gêmeo Digital)</span>
+                    <span>Horizonte</span>
                     <Brain className="w-4 h-4 text-stone-400" />
                   </div>
-                  <div className="goals-detail-metric-value">42%</div>
+                  <div className="goals-detail-metric-value" style={{ fontSize: '1.05rem' }}>{formatHorizonDate(selectedGoal.dataProva)}</div>
                 </div>
 
                 <div className="goals-detail-metric-card">
                   <div className="goals-detail-metric-label">
-                    <span>Status do Planejamento</span>
+                    <span>Situação</span>
                     <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                   </div>
-                  <div className="goals-detail-metric-value" style={{ fontSize: '1.2rem', color: '#10b981' }}>Em Dia</div>
+                  <div className="goals-detail-metric-value" style={{ fontSize: '1.05rem', color: '#10b981' }}>{selectedGoal.situacao || 'PREVISTO'}</div>
                 </div>
               </div>
 
@@ -450,7 +450,7 @@ export default function MeusConcursos({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                     <div style={{ width: '8px', height: '8px', borderRadius: '9999px', backgroundColor: '#f59e0b' }} />
                     <span style={{ fontSize: '0.84rem', fontWeight: 500 }}>
-                      Verificar cobertura de Direito Tributário no Edital Verticalizado
+                      Conferir e atualizar estrutura curricular no Edital Verticalizado
                     </span>
                   </div>
                   <button

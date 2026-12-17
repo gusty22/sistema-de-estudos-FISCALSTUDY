@@ -14,6 +14,8 @@ import sqlite3
 import datetime
 import uuid
 import argparse
+import hashlib
+from contextlib import closing
 from typing import Dict, Any, List, Optional
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -22,22 +24,27 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
-DEFAULT_OPERATIONAL_DB = os.path.join(ROOT_DIR, "db", "fiscalstudy.db")
-DEFAULT_STAGING_DB = os.path.join(ROOT_DIR, "db", "staging.db")
-DEFAULT_BACKUP_DIR = os.path.join(ROOT_DIR, "db", "backups")
+_DATA_DIR = os.environ.get("FISCALSTUDY_DATA_DIR", "").strip()
+DEFAULT_OPERATIONAL_DB = os.environ.get("FISCALSTUDY_OPERATIONAL_DB") or (
+    os.path.join(_DATA_DIR, "fiscalstudy.db") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "fiscalstudy.db")
+)
+DEFAULT_STAGING_DB = os.environ.get("FISCALSTUDY_STAGING_DB") or (
+    os.path.join(_DATA_DIR, "staging.db") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "staging.db")
+)
+DEFAULT_BACKUP_DIR = os.environ.get("FISCALSTUDY_BACKUP_DIR") or (os.path.join(_DATA_DIR, "backups") if _DATA_DIR else os.path.join(ROOT_DIR, "db", "backups"))
 
 
 def create_physical_backup(db_path: str, backup_dir: str) -> str:
     """Cria backup físico com verificação rigorosa de integridade."""
     os.makedirs(backup_dir, exist_ok=True)
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_path = os.path.join(backup_dir, f"backup_fiscalstudy_{ts}.db")
+    backup_path = os.path.join(backup_dir, f"backup_fiscalstudy_{ts}_{uuid.uuid4().hex}.db")
 
-    with sqlite3.connect(db_path) as src_conn, sqlite3.connect(backup_path) as dst_conn:
+    with closing(sqlite3.connect(db_path)) as src_conn, closing(sqlite3.connect(backup_path)) as dst_conn:
         src_conn.backup(dst_conn)
 
     # Verificação de integridade pós-backup
-    with sqlite3.connect(backup_path) as chk_conn:
+    with closing(sqlite3.connect(backup_path)) as chk_conn:
         res = chk_conn.execute("PRAGMA integrity_check").fetchone()[0]
         if res.lower() != "ok":
             raise RuntimeError(f"Falha na verificação de integridade do backup {backup_path}: {res}")
@@ -68,8 +75,9 @@ def publish_questions(
 
     status_placeholders = ",".join(f"'{s}'" for s in eligible_statuses)
 
-    with sqlite3.connect(staging_db_path) as s_conn:
+    with closing(sqlite3.connect(staging_db_path)) as s_conn:
         s_conn.row_factory = sqlite3.Row
+        s_conn.execute("BEGIN")
         sql = f"""
             SELECT q.id, q.statement, q.options_json, q.correct_option, q.gabarito_status,
                    q.disciplina, q.assunto, q.subassunto, q.status, q.numero_original,
@@ -85,7 +93,7 @@ def publish_questions(
             sql += " AND f.id = ?"
             params.append(file_id)
 
-        sql += " ORDER BY f.ano DESC, f.banca ASC, q.numero_original ASC"
+        sql += " ORDER BY f.ano DESC, f.banca ASC, q.numero_original ASC, f.id ASC, q.id ASC"
         cur = s_conn.execute(sql, params)
         staging_rows = cur.fetchall()
 
@@ -97,9 +105,15 @@ def publish_questions(
             FROM staging_support_materials m
             JOIN staging_question_support_materials qsm ON m.id = qsm.material_id
             JOIN staging_questions q ON qsm.question_id = q.id
+            JOIN staging_documents d ON q.document_id = d.id
             WHERE q.status IN ({status_placeholders})
         """
-        cur_mats = s_conn.execute(mat_sql)
+        mat_params = []
+        if file_id:
+            mat_sql += " AND d.file_id = ?"
+            mat_params.append(file_id)
+        mat_sql += " ORDER BY m.id, qsm.question_id"
+        cur_mats = s_conn.execute(mat_sql, mat_params)
         staging_mats = cur_mats.fetchall()
 
     total_eligible = len(staging_rows)
@@ -125,19 +139,26 @@ def publish_questions(
             "backup_performed": False,
         }
 
-    # 3. Executar backup físico prévio obrigatório
-    backup_path = create_physical_backup(operational_db_path, backup_dir)
+    snapshot = {"questions": [dict(r) for r in staging_rows], "materials": [dict(m) for m in staging_mats],
+                "file": file_id, "statuses": eligible_statuses, "clean_slate": clean_slate}
+    receipt_id = "publication-v1:" + hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
     # 4. Transação atômica de publicação no banco operacional
     published_count = 0
     published_mats_count = 0
-    now_iso = datetime.datetime.utcnow().isoformat() + "Z"
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
-    with sqlite3.connect(operational_db_path) as op_conn:
+    with closing(sqlite3.connect(operational_db_path, timeout=30)) as op_conn:
         op_conn.execute("PRAGMA foreign_keys = ON;")
-        op_conn.execute("BEGIN TRANSACTION;")
+        op_conn.execute("BEGIN IMMEDIATE;")
 
         try:
+            receipt = op_conn.execute("SELECT payload_json FROM event_store WHERE event_id = ?", (receipt_id,)).fetchone()
+            if receipt:
+                op_conn.rollback()
+                return json.loads(receipt[0])["result"]
+            # A separate reader backs up the committed state while this connection reserves the writer lock.
+            backup_path = create_physical_backup(operational_db_path, backup_dir)
             # Se solicitado clean-slate (revisão integral sem poluição prévia)
             if clean_slate:
                 print("[Publicação] Opção --clean-slate ativada: limpando registros anteriores.")
@@ -185,15 +206,18 @@ def publish_questions(
                 disc = r["disciplina"] or "Geral"
                 assunto = r["assunto"]
 
-                op_conn.execute(
-                    insert_sql,
-                    (
+                values = (
                         q_id, stmt, opts_json, corr_opt, gab_st,
                         banca, ano, orgao, cargo, disc, assunto,
                         r["justificativa"], r["texto_apoio"], r["texto_apoio_titulo"],
                         "VALIDADA", r["numero_original"], r["rel_path"]
-                    ),
-                )
+                    )
+                existing = op_conn.execute("SELECT id, enunciado, options_json, correct_option, gabarito_status, banca, ano, orgao, cargo, disciplina, assunto, justificativa, texto_apoio, texto_apoio_titulo, status, numero_original, arquivo_origem FROM questions WHERE id = ?", (q_id,)).fetchone()
+                if existing is not None:
+                    if tuple(existing) != values:
+                        raise RuntimeError(f"Publication conflict: question {q_id} already exists with different content")
+                else:
+                    op_conn.execute(insert_sql, values)
                 published_count += 1
 
             # Inserção de materiais de apoio e vínculos
@@ -221,6 +245,10 @@ def publish_questions(
             for m in staging_mats:
                 m_id = m["id"]
                 if m_id not in saved_mat_ids:
+                    existing_material = op_conn.execute("SELECT tipo,titulo,conteudo_texto,media_path,pagina_inicio,pagina_fim,coordenadas_json FROM support_materials WHERE id=?", (m_id,)).fetchone()
+                    material_values = tuple(m[key] for key in ['tipo','titulo','conteudo_texto','media_path','pagina_inicio','pagina_fim','coordenadas_json'])
+                    if existing_material is not None and tuple(existing_material) != material_values:
+                        raise RuntimeError(f"Publication conflict: material {m_id} already exists with different content")
                     op_conn.execute(
                         insert_mat_sql,
                         (
@@ -240,7 +268,10 @@ def publish_questions(
                 op_conn.execute(insert_qsm_sql, (m["question_id"], m_id))
 
             # Inserção de evento auditável em event_store
-            event_id = str(uuid.uuid4())
+            event_id = receipt_id
+            result = {"status": "SUCCESS", "dry_run": False, "published_count": published_count,
+                      "materials_count": published_mats_count, "clean_slate": clean_slate,
+                      "backup_path": backup_path, "timestamp": now_iso}
             event_payload = json.dumps({
                 "published_count": published_count,
                 "materials_count": published_mats_count,
@@ -249,6 +280,7 @@ def publish_questions(
                 "clean_slate": clean_slate,
                 "backup_path": backup_path,
                 "published_at": now_iso,
+                "result": result,
             }, ensure_ascii=False)
 
             op_conn.execute("""
@@ -266,15 +298,7 @@ def publish_questions(
             print(f"[Publicação] ERRO durante publicação! Rollback executado: {e}")
             raise
 
-    return {
-        "status": "SUCCESS",
-        "dry_run": False,
-        "published_count": published_count,
-        "materials_count": published_mats_count,
-        "clean_slate": clean_slate,
-        "backup_path": backup_path,
-        "timestamp": now_iso,
-    }
+    return result
 
 
 def main():
@@ -310,6 +334,7 @@ def main():
     )
 
     print("\n" + json.dumps(result, indent=2, ensure_ascii=False))
+    print("FISCALSTUDY_RESULT_JSON=" + json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":

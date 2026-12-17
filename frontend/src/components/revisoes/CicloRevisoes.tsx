@@ -177,10 +177,10 @@ export const CicloRevisoes: React.FC<CicloRevisoesProps> = ({
   };
 
   // Métricas do Topo
-  const pendingCount = agenda?.totalPendentesHoje ?? 4;
-  const estimatedTimeText = `${Math.max(15, pendingCount * 10)} min`;
-  const optimalRetention = '85%';
-  const streakDays = 12;
+  const pendingCount = agenda?.totalPendentesHoje ?? 0;
+  const estimatedTimeText = pendingCount > 0 ? `${pendingCount * 10} min` : '0 min';
+  const optimalRetention = (agenda as { retencaoMedia?: string } | null)?.retencaoMedia ?? '—';
+  const streakDays = (agenda as { sequenciaAtiva?: number } | null)?.sequenciaAtiva ?? 0;
 
   // Taxonomia dos 5 Tipos de Erro
   const errorTaxonomy = [
@@ -234,62 +234,7 @@ export const CicloRevisoes: React.FC<CicloRevisoesProps> = ({
     if (agenda?.hoje && agenda.hoje.length > 0) {
       return agenda.hoje;
     }
-    return [
-      {
-        id: 'rev_pri_1',
-        session_id: 's1',
-        disciplina: 'Direito Tributário',
-        topico: 'Suspensão do crédito tributário',
-        tipo_revisao: 'CORRECAO',
-        tipo_revisao_label: 'Correção',
-        tipo_revisao_desc: 'Tratar erro ou concepção equivocada.',
-        intervalo_dias: 1,
-        data_agendada: 'Hoje',
-        origem_evento: 'ERRO_QUESTAO',
-        status: 'PENDENTE',
-        motivo: 'Falsa fluência anterior: erro em questão com alta confiança declarada.',
-        ultima_recuperacao: 'Ontem',
-        resultado_anterior: 'Erro com alta confiança',
-        estimativa_duracao: '10 min',
-        evidencia_disponivel: '4 resoluções • Estabilidade 68%'
-      },
-      {
-        id: 'rev_pri_2',
-        session_id: 's2',
-        disciplina: 'Língua Portuguesa',
-        topico: 'Concordância verbal',
-        tipo_revisao: 'CONSOLIDACAO',
-        tipo_revisao_label: 'Consolidação',
-        tipo_revisao_desc: 'Praticar conceito ainda instável.',
-        intervalo_dias: 2,
-        data_agendada: 'Hoje',
-        origem_evento: 'HESITACAO',
-        status: 'PENDENTE',
-        motivo: 'Conceito instável com alta hesitação ao julgar o sujeito oracional.',
-        ultima_recuperacao: 'Há 3 dias',
-        resultado_anterior: 'Acerto hesitante',
-        estimativa_duracao: '12 min',
-        evidencia_disponivel: '5 resoluções • Estabilidade 74%'
-      },
-      {
-        id: 'rev_pri_3',
-        session_id: 's3',
-        disciplina: 'Administração Geral',
-        topico: 'Planejamento estratégico e BSC',
-        tipo_revisao: 'RECUPERACAO',
-        tipo_revisao_label: 'Recuperação',
-        tipo_revisao_desc: 'Verificar se consegue lembrar e aplicar.',
-        intervalo_dias: 3,
-        data_agendada: 'Hoje',
-        origem_evento: 'REVISAO_PERIODICA',
-        status: 'PENDENTE',
-        motivo: 'Intervalo ideal atingido. Evocar as 4 perspectivas do BSC sem pistas.',
-        ultima_recuperacao: 'Há 4 dias',
-        resultado_anterior: 'Acerto com dúvida',
-        estimativa_duracao: '10 min',
-        evidencia_disponivel: '3 resoluções • Estabilidade 80%'
-      }
-    ];
+    return [];
   }, [agenda]);
 
   const programadasList: RevisionAgendaItem[] = useMemo(() => {
@@ -299,44 +244,7 @@ export const CicloRevisoes: React.FC<CicloRevisoesProps> = ({
     if (agenda?.proximos7Dias && agenda.proximos7Dias.length > 0) {
       return agenda.proximos7Dias;
     }
-    return [
-      {
-        id: 'rev_prog_1',
-        session_id: 's4',
-        disciplina: 'Contabilidade Geral',
-        topico: 'Patrimônio Líquido e Reservas',
-        tipo_revisao: 'MANUTENCAO',
-        tipo_revisao_label: 'Manutenção',
-        tipo_revisao_desc: 'Verificar conhecimento anteriormente demonstrado.',
-        intervalo_dias: 7,
-        data_agendada: 'Em 3 dias',
-        origem_evento: 'MANUTENCAO_PREVENTIVA',
-        status: 'PENDENTE',
-        motivo: 'Verificação periódica preventiva para evitar decaimento assintótico.',
-        ultima_recuperacao: 'Semana passada',
-        resultado_anterior: 'Domínio consolidado (100% de acertos)',
-        estimativa_duracao: '10 min',
-        evidencia_disponivel: '6 resoluções • Estabilidade 91%'
-      },
-      {
-        id: 'rev_prog_2',
-        session_id: 's5',
-        disciplina: 'Matemática e RLM',
-        topico: 'Porcentagem e Variação Percentual',
-        tipo_revisao: 'MANUTENCAO',
-        tipo_revisao_label: 'Manutenção',
-        tipo_revisao_desc: 'Verificar conhecimento anteriormente demonstrado.',
-        intervalo_dias: 10,
-        data_agendada: 'Em 5 dias',
-        origem_evento: 'MANUTENCAO_PREVENTIVA',
-        status: 'PENDENTE',
-        motivo: 'Manutenção preventiva de cálculo rápido de frações e juros embutidos.',
-        ultima_recuperacao: 'Há 10 dias',
-        resultado_anterior: 'Domínio consolidado',
-        estimativa_duracao: '10 min',
-        evidencia_disponivel: '4 resoluções • Estabilidade 94%'
-      }
-    ];
+    return [];
   }, [agenda]);
 
   // Se o usuário selecionou uma revisão para executar, renderiza a tela de foco T25
