@@ -62,7 +62,7 @@ public class DigitalTwinService {
                 ? editalRepository.findTopicosByConcurso(concursoId)
                 : Collections.emptyList();
 
-        List<EventRecord> attemptEvents = eventStoreRepository.getAllEvents("ATTEMPT_SUBMITTED");
+        List<EventRecord> attemptEvents = eventStoreRepository.getAllEvents("ANSWER_SUBMITTED");
         List<EventRecord> sessionEvents = eventStoreRepository.getAllEvents("STUDY_SESSION_RECORDED");
 
         // Agrupamento de tentativas por tópico e por disciplina

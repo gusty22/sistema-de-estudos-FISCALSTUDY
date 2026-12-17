@@ -297,25 +297,10 @@ export default function SessaoEstudoAtiva({
         }
       }
 
-      // Fallback: cria objeto temporário com os dados da sessão
-      setEmbeddedMaterial({
-        id: session.material.materialId || 'temp_mat',
-        titulo: session.material.title,
-        disciplina: session.discipline,
-        formato: 'PDF',
-        totalPaginas: 150,
-        paginaAtual: 142
-      });
+      setPendingRecoveryNotice('Nenhum material vinculado a este concurso/disciplina.');
     } catch (e) {
-      console.warn('Fallback para visualização de material:', e);
-      setEmbeddedMaterial({
-        id: 'temp_mat',
-        titulo: session.material.title,
-        disciplina: session.discipline,
-        formato: 'PDF',
-        totalPaginas: 150,
-        paginaAtual: 142
-      });
+      console.warn('Erro ao carregar material da sessão:', e);
+      setPendingRecoveryNotice('Não foi possível carregar o material vinculado.');
     } finally {
       setIsLoadingMaterial(false);
     }
@@ -325,7 +310,8 @@ export default function SessaoEstudoAtiva({
   const handleOpenEmbeddedQuestions = async () => {
     setIsLoadingQuestions(true);
     try {
-      const url = `/api/v1/bank/questions?disciplina=${encodeURIComponent(session.discipline)}&page=0&size=5`;
+      const concParam = activeConcurso?.id ? `&concursoId=${encodeURIComponent(activeConcurso.id)}` : '';
+      const url = `/api/v1/bank/questions?disciplina=${encodeURIComponent(session.discipline)}${concParam}&page=0&size=5`;
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
@@ -337,22 +323,10 @@ export default function SessaoEstudoAtiva({
           return;
         }
       }
-      // Se não encontrou por disciplina específica, busca as gerais
-      const fallbackRes = await fetch('/api/v1/bank/questions?page=0&size=5');
-      if (fallbackRes.ok) {
-        const fallbackData = await fallbackRes.json();
-        const fallbackItems = fallbackData.questions || fallbackData.items || [];
-        if (fallbackItems.length > 0) {
-          setSessionQuestions(fallbackItems);
-          setCurrentQuestionIdx(0);
-          setIsEmbeddedQuestionsOpen(true);
-          return;
-        }
-      }
-      alert('Nenhuma questão cadastrada para este tópico no momento.');
+      setPendingRecoveryNotice('Nenhuma questão classificada encontrada para este concurso e disciplina.');
     } catch (e) {
       console.error('Erro ao carregar questões para a sessão:', e);
-      alert('Não foi possível carregar as questões no momento.');
+      setPendingRecoveryNotice('Não foi possível carregar as questões no momento.');
     } finally {
       setIsLoadingQuestions(false);
     }

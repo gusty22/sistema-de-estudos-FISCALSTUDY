@@ -35,8 +35,9 @@ public class MaestroController {
         int numeroPasso = ((Number) body.getOrDefault("numeroPasso", 1)).intValue();
         String tipo = (String) body.getOrDefault("tipo", "GENERIC_STEP");
         int duracaoMinutos = ((Number) body.getOrDefault("duracaoMinutos", 15)).intValue();
+        String operationId = body.get("operationId") != null ? body.get("operationId").toString() : null;
 
-        maestroService.recordStepCompleted(concursoId, numeroPasso, tipo, duracaoMinutos);
+        maestroService.recordStepCompleted(concursoId, numeroPasso, tipo, duracaoMinutos, operationId);
         return ResponseEntity.ok(Map.of(
                 "status", "SUCCESS",
                 "message", "Passo " + numeroPasso + " registrado no histórico append-only."

@@ -43,6 +43,11 @@ public class PerformanceIntelligenceService {
         """);
 
         List<Object> params = new ArrayList<>();
+        if (concursoId != null && !concursoId.isBlank()) {
+            sql.append(" AND EXISTS (SELECT 1 FROM (" + QuestionClassificationService.CURRENT_LINKS +
+                    ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.question_id = e.aggregate_id AND qc.status = 'CONFIRMED' AND et.concurso_id = ?)");
+            params.add(concursoId.trim());
+        }
         if (period != null && !period.isBlank()) {
             switch (period.toUpperCase().trim()) {
                 case "TODAY" -> sql.append(" AND e.occurred_at >= date('now', 'start of day')");
@@ -144,6 +149,12 @@ public class PerformanceIntelligenceService {
                 if (ssJson != null) {
                     try {
                         JsonNode sn = objectMapper.readTree(ssJson);
+                        if (concursoId != null && !concursoId.isBlank()) {
+                            String ssConcurso = sn.path("concursoId").asText("");
+                            if (!concursoId.trim().equals(ssConcurso)) {
+                                continue;
+                            }
+                        }
                         String act = sn.path("activityType").asText("HE");
                         if (!"QUESTOES".equalsIgnoreCase(act)) {
                             long durSec = sn.path("durationSeconds").asLong(0);
@@ -157,9 +168,9 @@ public class PerformanceIntelligenceService {
         // Consultar revisões executadas no SQLite
         int revisoesExecutadas = 0;
         try {
-            List<Map<String, Object>> revCount = LearningEventEligibility.query(jdbcTemplate, """
-                SELECT COUNT(*) as c FROM revision_agenda WHERE status = 'CONCLUIDA'
-            """);
+            List<Map<String, Object>> revCount = (concursoId != null && !concursoId.isBlank())
+                    ? jdbcTemplate.queryForList("SELECT COUNT(*) as c FROM revision_calendar WHERE status = 'CONCLUIDA' AND concurso_id = ?", concursoId.trim())
+                    : jdbcTemplate.queryForList("SELECT COUNT(*) as c FROM revision_calendar WHERE status = 'CONCLUIDA'");
             if (!revCount.isEmpty() && revCount.get(0).get("c") != null) {
                 revisoesExecutadas = ((Number) revCount.get(0).get("c")).intValue();
             }

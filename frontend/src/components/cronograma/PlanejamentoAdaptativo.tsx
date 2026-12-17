@@ -69,9 +69,9 @@ export default function PlanejamentoAdaptativo({
         if (data) {
           setPlanData(data);
           const disp =
-            data.tempoDisponivelMinutos ||
-            (data.telemetriaCognitiva && data.telemetriaCognitiva.tempoDisponivelMinutos) ||
-            data.tempoTotalMinutos ||
+            data.tempoDisponivelMinutos ??
+            (data.telemetriaCognitiva && data.telemetriaCognitiva.tempoDisponivelMinutos) ??
+            data.tempoTotalMinutos ??
             120;
           setDisponibilidadeMinutos(disp);
 
@@ -542,6 +542,8 @@ export default function PlanejamentoAdaptativo({
                     ? 'Plano Indisponível'
                     : noConcursoSelected
                     ? 'Nenhum Objetivo Selecionado'
+                    : planData?.telemetriaCognitiva?.statusPlanejador === 'DIA_SEM_DISPONIBILIDADE'
+                    ? 'Dia sem Disponibilidade (0 min)'
                     : noTopicsInEdital
                     ? 'Edital sem Tópicos Cadastrados'
                     : 'Fila do Dia Concluída'}
@@ -551,6 +553,8 @@ export default function PlanejamentoAdaptativo({
                     ? 'Não foi possível obter a fila de atividades do servidor.'
                     : noConcursoSelected
                     ? 'Selecione um concurso/objetivo na barra lateral para montar a fila.'
+                    : planData?.telemetriaCognitiva?.statusPlanejador === 'DIA_SEM_DISPONIBILIDADE'
+                    ? (planData?.mensagemMotivacional || 'Sua disponibilidade para hoje está configurada como 0 minutos.')
                     : noTopicsInEdital
                     ? (planData?.telemetriaCognitiva?.statusMensagem || 'Importe ou revise a estrutura curricular antes de gerar o planejamento.')
                     : 'Não há mais atividades pendentes para este bloco de estudo.'}

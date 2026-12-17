@@ -50,6 +50,7 @@ export const ExecucaoRevisao: React.FC<ExecucaoRevisaoProps> = ({
   const [tentativaTransferencia, setTentativaTransferencia] = useState(false);
   const [selectedTransferOption, setSelectedTransferOption] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [outcomeResult, setOutcomeResult] = useState<any>(null);
 
   // Carrega o contexto da revisão a partir da API
@@ -86,6 +87,7 @@ export const ExecucaoRevisao: React.FC<ExecucaoRevisaoProps> = ({
 
   const handleSubmeterTentativa = async (sucesso: boolean) => {
     setSubmitting(true);
+    setSubmitError(null);
     try {
       const res = await fetch(`/api/v1/revisoes/${encodeURIComponent(revisionId)}/tentativa`, {
         method: 'POST',
@@ -96,7 +98,7 @@ export const ExecucaoRevisao: React.FC<ExecucaoRevisaoProps> = ({
           respostaEvocacao: rascunhoEvocacao,
           precisouExemplo: mostrarExemplo,
           tempoSegundos: activeSeconds,
-          sessionId: `rev-sess-${Date.now()}`
+          sessionId: `rev-sess-${revisionId}`
         })
       });
       if (res.ok) {
@@ -104,10 +106,10 @@ export const ExecucaoRevisao: React.FC<ExecucaoRevisaoProps> = ({
         setOutcomeResult(data);
         setEtapa('FEEDBACK');
       } else {
-        setEtapa('FEEDBACK');
+        setSubmitError(`Falha ao registrar revisão no servidor (HTTP ${res.status}). Tente novamente sem perder sua resposta.`);
       }
     } catch {
-      setEtapa('FEEDBACK');
+      setSubmitError('Sem conexão com o servidor. Sua resposta não foi gravada; tente novamente.');
     } finally {
       setSubmitting(false);
     }
@@ -330,65 +332,87 @@ export const ExecucaoRevisao: React.FC<ExecucaoRevisaoProps> = ({
             <p className="questao-enunciado">
               {tentativaTransferencia && context.segundaQuestao?.statement
                 ? context.segundaQuestao.statement
-                : context.primeiraQuestao?.statement}
+                : (context.primeiraQuestao?.statement || 'Nenhuma questão classificada vinculada a este tópico no momento. Avalie sua recuperação com base na evocação livre registrada na etapa anterior.')}
             </p>
 
-            <div className="alternativas-grid">
-              {['A', 'B', 'C', 'D'].map(letter => (
-                <button
-                  key={letter}
-                  type="button"
-                  className={`opt-btn ${(tentativaTransferencia ? selectedTransferOption : selectedOption) === letter ? 'selected' : ''}`}
-                  onClick={() => {
-                    if (tentativaTransferencia) {
-                      setSelectedTransferOption(letter);
-                    } else {
-                      setSelectedOption(letter);
-                    }
-                  }}
-                >
-                  <span className="opt-letter">{letter}</span>
-                  <span className="opt-text">
-                    {letter === 'B' 
-                      ? 'Hipótese de legalidade estrita sem presunções tácitas.' 
-                      : (letter === 'A' ? 'Hipótese dependente de mero juízo de conveniência.' : (letter === 'C' ? 'Revogação implícita com base em norma genérica.' : 'Interpretação extensiva analógica.'))}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+            {(() => {
+              const activeQ = tentativaTransferencia && context.segundaQuestao ? context.segundaQuestao : context.primeiraQuestao;
+              let parsedOptions: string[] = [];
+              if (activeQ?.optionsJson) {
+                try {
+                  const arr = JSON.parse(activeQ.optionsJson);
+                  if (Array.isArray(arr)) parsedOptions = arr.map(String);
+                } catch { /* ignore */ }
+              }
+              const hasOptions = parsedOptions.length > 0;
+              return (
+                <>
+                  {hasOptions && (
+                    <div className="alternativas-grid">
+                      {parsedOptions.map((optText, idx) => {
+                        const letter = String.fromCharCode(65 + idx);
+                        return (
+                          <button
+                            key={letter}
+                            type="button"
+                            className={`opt-btn ${(tentativaTransferencia ? selectedTransferOption : selectedOption) === letter ? 'selected' : ''}`}
+                            onClick={() => {
+                              if (tentativaTransferencia) setSelectedTransferOption(letter);
+                              else setSelectedOption(letter);
+                            }}
+                          >
+                            <span className="opt-letter">{letter}</span>
+                            <span className="opt-text">{optText}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
-          <div className="exec-rev-actions-row">
-            {!mostrarExemplo && prontidao !== 'SEGURANCA' && (
-              <button
-                type="button"
-                className="btn-exec-secondary"
-                onClick={() => setMostrarExemplo(true)}
-              >
-                <Lightbulb className="w-4 h-4" /> Ver Explicação e Exemplo
-              </button>
-            )}
+                  {submitError && (
+                    <div role="alert" style={{ padding: '0.75rem 1rem', borderRadius: '0.75rem', background: 'rgba(244,63,94,0.12)', color: '#fda4af', marginTop: '0.75rem', marginBottom: '0.75rem' }}>
+                      {submitError}
+                    </div>
+                  )}
 
-            {mostrarExemplo && !tentativaTransferencia && context.segundaQuestao && (
-              <button
-                type="button"
-                className="btn-exec-secondary"
-                onClick={() => setTentativaTransferencia(true)}
-              >
-                <Sparkles className="w-4 h-4" /> Tentar Nova Questão Inédita
-              </button>
-            )}
+                  <div className="exec-rev-actions-row">
+                    {!mostrarExemplo && prontidao !== 'SEGURANCA' && (
+                      <button
+                        type="button"
+                        className="btn-exec-secondary"
+                        onClick={() => setMostrarExemplo(true)}
+                      >
+                        <Lightbulb className="w-4 h-4" /> Ver Explicação e Exemplo
+                      </button>
+                    )}
 
-            <button
-              onClick={() => {
-                const sucesso = (tentativaTransferencia ? selectedTransferOption : selectedOption) === 'B' || prontidao === 'SEGURANCA';
-                handleSubmeterTentativa(sucesso);
-              }}
-              disabled={submitting || (!selectedOption && !selectedTransferOption && prontidao !== 'SEGURANCA')}
-              className="btn-exec-primary"
-            >
-              {submitting ? 'Computando evidências...' : 'Registrar Resposta e Avançar'} <ArrowRight className="w-4 h-4" />
-            </button>
+                    {mostrarExemplo && !tentativaTransferencia && context.segundaQuestao && (
+                      <button
+                        type="button"
+                        className="btn-exec-secondary"
+                        onClick={() => setTentativaTransferencia(true)}
+                      >
+                        <Sparkles className="w-4 h-4" /> Tentar Nova Questão Inédita
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => {
+                        const chosen = tentativaTransferencia ? selectedTransferOption : selectedOption;
+                        const sucesso = hasOptions && activeQ?.correctOption
+                          ? chosen === String(activeQ.correctOption).trim().toUpperCase()
+                          : prontidao === 'SEGURANCA';
+                        handleSubmeterTentativa(sucesso);
+                      }}
+                      disabled={submitting || (hasOptions && !(tentativaTransferencia ? selectedTransferOption : selectedOption))}
+                      className="btn-exec-primary"
+                    >
+                      {submitting ? 'Computando evidências...' : 'Registrar Resposta e Avançar'} <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

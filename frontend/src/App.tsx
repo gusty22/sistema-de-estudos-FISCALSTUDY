@@ -325,15 +325,18 @@ function App() {
           )
         )}
 
-        {activeTab === 'study' && <QuestionViewer />}
+        {activeTab === 'study' && (
+          <QuestionViewer
+            activeConcurso={activeConcurso}
+            onBackToDashboard={() => setActiveTab('dashboard')}
+          />
+        )}
 
         {activeTab === 'session' && (
           <SessaoEstudoAtiva
             activeConcurso={activeConcurso}
             onBack={() => setActiveTab('dashboard')}
-            onFinishSession={() => setActiveTab('cronograma')}
-            onOpenQuestions={(disc, ass) => handleNavigateToStudy(disc, ass)}
-            onOpenMaterial={() => setActiveTab('materiais')}
+            onFinishSession={() => setActiveTab('dashboard')}
           />
         )}
 
