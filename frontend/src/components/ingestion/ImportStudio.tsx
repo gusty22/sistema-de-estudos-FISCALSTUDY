@@ -275,7 +275,16 @@ export default function ImportStudio() {
           setStagingFiles(data);
         }
       })
-      .catch((err) => console.error('Erro ao buscar arquivos do staging:', err));
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('403') || msg.toLowerCase().includes('forbidden') || msg.toLowerCase().includes('token')) {
+          setProcessingError(
+            'Acesso à Central de Ingestão bloqueado (HTTP 403): defina a variável de ambiente FISCALSTUDY_ADMIN_TOKEN no servidor e informe o mesmo Token Administrativo no campo acima para listar/importar provas.'
+          );
+          return;
+        }
+        console.error('Erro ao buscar arquivos do staging:', err);
+      });
   };
 
   useEffect(() => {
