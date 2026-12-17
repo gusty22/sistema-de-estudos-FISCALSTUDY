@@ -129,14 +129,29 @@ export default function MapaConteudos({
 
   // Carrega tópicos reais do concurso se existirem no banco
   useEffect(() => {
+    const trimmedId = (concursoId || '').trim();
+    if (!trimmedId || trimmedId === 'undefined') {
+      setMapData([]);
+      setSelectedNode(null);
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    setMapData([]);
+    setSelectedNode(null);
+
     const parseAndSetTopics = (data: any): boolean => {
-      const topics: Array<{ id: string; disciplina: string; assunto: string; subassunto?: string; peso?: number }> =
+      if (cancelled) return false;
+      const topics: Array<{ id: string; concursoId?: string; disciplina: string; assunto: string; subassunto?: string; peso?: number }> =
         Array.isArray(data) ? data : (data?.topicos || []);
       if (!topics || topics.length === 0) return false;
+      const scopedTopics = topics.filter((t) => t.concursoId === trimmedId);
+      if (scopedTopics.length === 0) return false;
 
       const discMap = new Map<string, Map<string, SubtopicItem[]>>();
 
-      topics.forEach((t, idx) => {
+      scopedTopics.forEach((t, idx) => {
         const disc = t.disciplina || 'Conhecimentos Gerais';
         const top = t.assunto || 'Tópicos Gerais';
         const subTitle = t.subassunto || t.assunto;
@@ -205,28 +220,28 @@ export default function MapaConteudos({
       return false;
     };
 
-    const targetUrl = concursoId && concursoId.trim() !== '' && concursoId !== 'undefined'
-      ? `/api/v1/concursos/${encodeURIComponent(concursoId.trim())}/edital`
-      : '/api/v1/edital/topicos';
+    const targetUrl = `/api/v1/concursos/${encodeURIComponent(trimmedId)}/edital`;
 
-    fetch(targetUrl)
+    fetch(targetUrl, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: any) => {
+        if (cancelled) return;
         const ok = parseAndSetTopics(data);
-        if (!ok && targetUrl !== '/api/v1/edital/topicos') {
-          // Fallback para a rota global de tópicos do edital
-          fetch('/api/v1/edital/topicos')
-            .then((res2) => (res2.ok ? res2.json() : null))
-            .then((data2) => parseAndSetTopics(data2))
-            .catch(() => {});
+        if (!ok) {
+          setMapData([]);
+          setSelectedNode(null);
         }
       })
       .catch(() => {
-        fetch('/api/v1/edital/topicos')
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => parseAndSetTopics(data))
-          .catch(() => {});
+        if (cancelled) return;
+        setMapData([]);
+        setSelectedNode(null);
       });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [concursoId]);
 
   // 3. Controle de Nós Expandidos

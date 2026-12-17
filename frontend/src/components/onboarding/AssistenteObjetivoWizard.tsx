@@ -315,7 +315,17 @@ export default function AssistenteObjetivoWizard({
         });
 
         if (!res.ok) {
-          throw new Error('Falha ao cadastrar o objetivo no servidor.');
+          let serverMsg = '';
+          try {
+            const errJson = await res.json();
+            serverMsg = errJson?.message || '';
+          } catch {
+            serverMsg = await res.text().catch(() => '');
+          }
+          if (res.status === 409) {
+            throw new Error(serverMsg || 'Conflito (HTTP 409): já existe um objetivo cadastrado com este identificador ou nome.');
+          }
+          throw new Error(serverMsg || `Falha ao cadastrar o objetivo no servidor (HTTP ${res.status}).`);
         }
 
         createdConcurso = (await res.json()) as ConcursoItem;
@@ -382,8 +392,17 @@ export default function AssistenteObjetivoWizard({
         });
 
         if (!editalRes.ok) {
-          const errText = await editalRes.text().catch(() => '');
-          throw new Error(`Objetivo criado, mas falhou ao salvar o edital no servidor (${editalRes.status})${errText ? ': ' + errText : '.'}`);
+          let errMsg = '';
+          try {
+            const errJson = await editalRes.json();
+            errMsg = errJson?.message || '';
+          } catch {
+            errMsg = await editalRes.text().catch(() => '');
+          }
+          if (editalRes.status === 409) {
+            throw new Error(`Conflito de escopo ao salvar edital (HTTP 409)${errMsg ? ': ' + errMsg : '.'}`);
+          }
+          throw new Error(`Objetivo criado, mas falhou ao salvar o edital no servidor (${editalRes.status})${errMsg ? ': ' + errMsg : '.'}`);
         }
       }
 

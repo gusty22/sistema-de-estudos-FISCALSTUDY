@@ -1,4 +1,5 @@
 import { ingestionFetch, setIngestionToken } from '../../utils/ingestionAccess';
+import { parseQuestionBatchJson, type ParseQuestionBatchResult } from '../../utils/questionBatchImport';
 import React, { useState, useEffect } from 'react';
 import './ImportStudio.css';
 import { AuditCockpit } from './AuditCockpit';
@@ -182,6 +183,10 @@ export default function ImportStudio() {
   });
 
   const [isAddQuestionModalOpen, setIsAddQuestionModalOpen] = useState(false);
+  const [isBatchJsonModalOpen, setIsBatchJsonModalOpen] = useState(false);
+  const [batchJsonText, setBatchJsonText] = useState('');
+  const [batchPreview, setBatchPreview] = useState<ParseQuestionBatchResult | null>(null);
+  const [skipBatchDuplicates, setSkipBatchDuplicates] = useState(true);
   const [newQuestionData, setNewQuestionData] = useState({
     numeroOriginal: 1,
     disciplina: 'Direito Tributário',
@@ -320,8 +325,7 @@ export default function ImportStudio() {
 
       const normalizedQuestions = filledList.map((q) => {
         const normQ = { ...q };
-        // Todas as provas que vamos fazer a auditoria devem ter gabarito status como PRELIMINAR
-        if (!normQ.gabaritoStatus || normQ.gabaritoStatus === 'DEFINITIVO' || normQ.gabaritoStatus === 'AUSENTE') {
+        if (!normQ.gabaritoStatus || normQ.gabaritoStatus === 'AUSENTE') {
           normQ.gabaritoStatus = 'PRELIMINAR';
         }
         // Se a questão possui textoApoio mas supportMaterial está nulo/indefinido, sintetiza
@@ -433,6 +437,83 @@ export default function ImportStudio() {
       handleSelectStagingFile(created);
     } catch (err: any) {
       alert('Erro ao cadastrar prova: ' + err.message);
+    } finally {
+      setIsProcessing(false);
+      setActionMessage(null);
+    }
+  };
+
+  const handleBatchJsonChange = (text: string) => {
+    setBatchJsonText(text);
+    if (!text.trim()) {
+      setBatchPreview(null);
+      return;
+    }
+    setBatchPreview(parseQuestionBatchJson(text, questions.map((q) => q.statement)));
+  };
+
+  const handleImportBatchQuestions = async () => {
+    if (!batchPreview || !batchPreview.success) return;
+    const toImport = batchPreview.items.filter((item) => item.valid && (!skipBatchDuplicates || !item.isDuplicate));
+    if (toImport.length === 0) {
+      alert('Nenhuma questão válida (ou não duplicada) selecionada para importação.');
+      return;
+    }
+
+    try {
+      setIsProcessing(true);
+      setActionMessage(`Importando ${toImport.length} questão(ões) para staging...`);
+
+      let targetFile = selectedStagingFile;
+      if (!targetFile) {
+        const meta = batchPreview.metadata;
+        targetFile = await safeFetchJson<StagingFile>('/api/v1/ingestion/staging-files/manual', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            banca: meta.banca || 'TJMG / Preliminar',
+            ano: meta.ano || String(new Date().getFullYear()),
+            orgao: meta.orgao || 'TJMG',
+            cargo: meta.cargo || 'Técnico Judiciário',
+            filename: meta.filename || `lote-json-${Date.now()}.json`
+          })
+        });
+      }
+
+      let createdCount = 0;
+      for (const item of toImport) {
+        const needsReview = item.unclassified || item.unconfirmedGabarito;
+        await safeFetchJson<StagingQuestion>(
+          `/api/v1/ingestion/staging-files/${targetFile.id}/questions/manual`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              numeroOriginal: item.numeroOriginal,
+              statement: item.statement,
+              options: item.options,
+              correctOption: item.correctOption || undefined,
+              gabaritoStatus: item.gabaritoStatus,
+              disciplina: item.disciplina || 'Sem Classificação',
+              assunto: item.assunto || '',
+              subassunto: item.subassunto || '',
+              justificativa: item.justificativa || undefined,
+              pages: [1],
+              status: needsReview ? 'NEEDS_REVIEW' : 'SOURCE_VERIFIED'
+            })
+          }
+        );
+        createdCount++;
+      }
+
+      setIsBatchJsonModalOpen(false);
+      setBatchJsonText('');
+      setBatchPreview(null);
+      loadStagingFiles();
+      await handleSelectStagingFile(targetFile);
+      alert(`${createdCount} questão(ões) importada(s) para staging! Revise e clique em "Importar Aprovadas" para publicar no banco.`);
+    } catch (err: any) {
+      alert('Erro ao importar lote JSON: ' + (err?.message || 'falha inesperada'));
     } finally {
       setIsProcessing(false);
       setActionMessage(null);
@@ -1122,10 +1203,41 @@ export default function ImportStudio() {
           <h2>Central de Ingestão & Revisão Documental</h2>
           <p>Extração fiel à fonte com isolamento de layout, rastreabilidade e verificação visual lado a lado</p>
         </div>
-        <div className="header-actions">
-          <label>Token administrativo
-            <input type="password" autoComplete="off" value={ingestionToken} onChange={e => { updateIngestionToken(e.target.value); setIngestionToken(e.target.value); }} />
+        <div className="header-actions" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <span>Token administrativo</span>
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="Cole o token local..."
+              value={ingestionToken}
+              onChange={(e) => {
+                updateIngestionToken(e.target.value);
+                setIngestionToken(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  loadStagingFiles();
+                }
+              }}
+            />
           </label>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => loadStagingFiles()}
+            style={{ fontSize: '0.82rem', padding: '6px 12px' }}
+          >
+            🔑 Aplicar Token
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setIsBatchJsonModalOpen(true)}
+            style={{ fontSize: '0.82rem', padding: '6px 12px' }}
+          >
+            📦 Importar Lote JSON
+          </button>
           {(session || selectedStagingFile) && questions.length > 0 && (
             <>
               <button
@@ -3117,6 +3229,78 @@ export default function ImportStudio() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Importação em Lote JSON */}
+      {isBatchJsonModalOpen && (
+        <div className="modal-backdrop" onClick={() => setIsBatchJsonModalOpen(false)}>
+          <div className="modal-card glass" style={{ maxWidth: '720px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h3>📦 Importar Lote de Questões (JSON)</h3>
+              <button type="button" className="btn btn-secondary" onClick={() => setIsBatchJsonModalOpen(false)}>✕</button>
+            </div>
+            <p style={{ fontSize: '0.85rem', color: 'var(--calm-text-muted)', marginBottom: '0.75rem' }}>
+              Cole um JSON (lista ou objeto com <code>questions</code> e <code>metadata</code>). Questões sem classificação ou sem gabarito definitivo serão marcadas explicitamente para revisão antes da publicação.
+            </p>
+            <textarea
+              className="form-control"
+              rows={8}
+              placeholder='{"metadata":{"banca":"IBFC","ano":"2022","orgao":"TJMG"},"questions":[{"disciplina":"Língua Portuguesa","assunto":"Interpretação de Textos","statement":"...","options":["A) ...","B) ..."],"correctOption":"A","gabaritoStatus":"DEFINITIVO"}]}'
+              value={batchJsonText}
+              onChange={(e) => handleBatchJsonChange(e.target.value)}
+              style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.82rem', marginBottom: '0.75rem' }}
+            />
+            {batchPreview && !batchPreview.success && (
+              <div role="alert" style={{ color: '#f87171', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
+                {batchPreview.error}
+              </div>
+            )}
+            {batchPreview && batchPreview.success && (
+              <div style={{ marginBottom: '1rem', fontSize: '0.84rem' }}>
+                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+                  <span>Total: <strong>{batchPreview.stats.total}</strong></span>
+                  <span style={{ color: '#34d399' }}>Válidas: <strong>{batchPreview.stats.valid}</strong></span>
+                  <span style={{ color: '#f87171' }}>Inválidas: <strong>{batchPreview.stats.invalid}</strong></span>
+                  <span style={{ color: '#fbbf24' }}>Duplicadas: <strong>{batchPreview.stats.duplicates}</strong></span>
+                  <span>Sem classificação: <strong>{batchPreview.stats.unclassified}</strong></span>
+                  <span>Gabarito não definitivo: <strong>{batchPreview.stats.unconfirmedGabarito}</strong></span>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={skipBatchDuplicates}
+                    onChange={(e) => setSkipBatchDuplicates(e.target.checked)}
+                  />
+                  <span>Ignorar duplicadas automaticamente</span>
+                </label>
+                <div style={{ maxHeight: '160px', overflowY: 'auto', border: '1px solid rgba(148,163,184,0.2)', borderRadius: '8px', padding: '0.5rem' }}>
+                  {batchPreview.items.map((item) => (
+                    <div key={item.index} style={{ padding: '0.35rem 0', borderBottom: '1px solid rgba(148,163,184,0.1)' }}>
+                      <strong>#{item.numeroOriginal}</strong> [{item.disciplina || 'Sem disciplina'}{item.assunto ? ` / ${item.assunto}` : ''}] — {item.statement.slice(0, 75)}
+                      {!item.valid && <span style={{ color: '#f87171', marginLeft: '0.5rem' }}>({item.errors.join(', ')})</span>}
+                      {item.isDuplicate && <span style={{ color: '#fbbf24', marginLeft: '0.5rem' }}>(Duplicada)</span>}
+                      {item.unconfirmedGabarito && <span style={{ color: '#94a3b8', marginLeft: '0.5rem' }}>({item.gabaritoStatus})</span>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setIsBatchJsonModalOpen(false)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ background: '#10b981' }}
+                disabled={isProcessing || !batchPreview || !batchPreview.success}
+                onClick={handleImportBatchQuestions}
+              >
+                {isProcessing ? 'Importando...' : 'Importar para Staging'}
+              </button>
+            </div>
           </div>
         </div>
       )}
