@@ -21,17 +21,24 @@ public class AnalyticsProjectionService {
     private final QuestionRepository questionRepository;
     private final ObjectMapper objectMapper;
     private final com.fiscalstudy.backend.infrastructure.config.AnalyticsPaths analyticsPaths;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     public AnalyticsProjectionService(EventStoreRepository eventStoreRepository, QuestionRepository questionRepository) {
-        this(eventStoreRepository,questionRepository,null);
+        this(eventStoreRepository, questionRepository, null, null);
+    }
+    public AnalyticsProjectionService(EventStoreRepository eventStoreRepository, QuestionRepository questionRepository,
+            com.fiscalstudy.backend.infrastructure.config.AnalyticsPaths analyticsPaths) {
+        this(eventStoreRepository, questionRepository, analyticsPaths, null);
     }
     @org.springframework.beans.factory.annotation.Autowired
     public AnalyticsProjectionService(EventStoreRepository eventStoreRepository, QuestionRepository questionRepository,
-            com.fiscalstudy.backend.infrastructure.config.AnalyticsPaths analyticsPaths) {
+            com.fiscalstudy.backend.infrastructure.config.AnalyticsPaths analyticsPaths,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
         this.eventStoreRepository = eventStoreRepository;
         this.questionRepository = questionRepository;
         this.objectMapper = new ObjectMapper();
         this.analyticsPaths = analyticsPaths;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public AnalyticsOverviewDTO computeOverview() {
@@ -172,8 +179,15 @@ public class AnalyticsProjectionService {
     public String exportCsv(String originFilter, long maxRowid, String concursoId) {
         Set<String> allowedQuestionIds = null;
         if (concursoId != null && !concursoId.isBlank()) {
-            allowedQuestionIds = questionRepository.findQuestionBatch(null, concursoId.trim(), null, null, true, 100000)
-                    .stream().map(Question::getId).collect(java.util.stream.Collectors.toSet());
+            if (jdbcTemplate != null) {
+                allowedQuestionIds = new HashSet<>(jdbcTemplate.queryForList(
+                        "SELECT DISTINCT qc.question_id FROM (" + QuestionClassificationService.CURRENT_LINKS +
+                                ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.status = 'CONFIRMED' AND et.concurso_id = ?",
+                        String.class, concursoId.trim()));
+            } else {
+                allowedQuestionIds = questionRepository.findQuestionBatch(null, concursoId.trim(), null, null, true, 100000)
+                        .stream().map(Question::getId).collect(java.util.stream.Collectors.toSet());
+            }
         }
         List<com.fiscalstudy.backend.domain.EventRecord> events = eventStoreRepository.getEventsUpTo("ANSWER_SUBMITTED", maxRowid);
 

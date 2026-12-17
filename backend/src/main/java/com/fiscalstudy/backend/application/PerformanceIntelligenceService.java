@@ -440,9 +440,19 @@ public class PerformanceIntelligenceService {
 
         // Consultar se há questões cadastradas para o tópico
         try {
-            List<Map<String, Object>> countQ = LearningEventEligibility.query(jdbcTemplate, """
-                SELECT COUNT(*) as c FROM study_questions WHERE disciplina = ? AND assunto = ?
-            """, disciplina, topico);
+            List<Map<String, Object>> countQ;
+            if (concursoId != null && !concursoId.isBlank()) {
+                countQ = jdbcTemplate.queryForList(
+                        "SELECT COUNT(DISTINCT q.id) as c FROM study_questions q " +
+                                "JOIN (" + QuestionClassificationService.CURRENT_LINKS + ") qc ON qc.question_id = q.id " +
+                                "JOIN edital_topicos et ON et.id = qc.topic_id " +
+                                "WHERE qc.status = 'CONFIRMED' AND et.concurso_id = ? AND et.disciplina = ? AND et.assunto = ?",
+                        concursoId.trim(), disciplina, topico);
+            } else {
+                countQ = jdbcTemplate.queryForList(
+                        "SELECT COUNT(*) as c FROM study_questions WHERE disciplina = ? AND assunto = ?",
+                        disciplina, topico);
+            }
             if (!countQ.isEmpty() && countQ.get(0).get("c") != null) {
                 int count = ((Number) countQ.get(0).get("c")).intValue();
                 if (count > 0 && uniqueQuestions == 0) uniqueQuestions = count;
@@ -452,14 +462,19 @@ public class PerformanceIntelligenceService {
         // Consultar materiais vinculados da tabela topic_material_links
         List<Map<String, Object>> materiais = new ArrayList<>();
         try {
-            String sqlMat = """
+            StringBuilder sqlMat = new StringBuilder("""
                 SELECT m.titulo, m.formato, l.pagina_inicio, l.pagina_fim, l.instrucoes_estudo
                 FROM topic_material_links l
                 JOIN study_materials m ON l.material_id = m.id
                 JOIN edital_topicos t ON l.topico_id = t.id
                 WHERE t.disciplina = ? AND t.assunto = ?
-            """;
-            List<Map<String, Object>> matRows = LearningEventEligibility.query(jdbcTemplate, sqlMat, disciplina, topico);
+            """);
+            List<Object> matParams = new ArrayList<>(Arrays.asList(disciplina, topico));
+            if (concursoId != null && !concursoId.isBlank()) {
+                sqlMat.append(" AND t.concurso_id = ?");
+                matParams.add(concursoId.trim());
+            }
+            List<Map<String, Object>> matRows = jdbcTemplate.queryForList(sqlMat.toString(), matParams.toArray());
             for (Map<String, Object> mr : matRows) {
                 Map<String, Object> matItem = new LinkedHashMap<>();
                 matItem.put("titulo", mr.get("titulo"));
