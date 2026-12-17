@@ -10,10 +10,14 @@ with sqlite3.connect(db) as c:
     assert c.execute("select count(*) from event_store").fetchone()[0]==0
     c.execute("insert into concursos(id,nome,orgao,cargo,banca,ano) values(?,?,?,?,?,?)",
               ("fixture-contest","SYNTHETIC_FIXTURE","Fixture","Fiscal","FIXTURE",2026))
+    c.execute("insert into edital_topicos(id,edital_id,concurso_id,disciplina,assunto,peso,confirmado_humano) values(?,?,?,?,?,?,?)",
+              ("fixture-topic","fixture-edital","fixture-contest","Matemática","Frações",1.0,1))
     for n in range(1,4):
         c.execute("insert into questions(id,enunciado,options_json,correct_option,disciplina,assunto,banca,ano,orgao,cargo,status) values(?,?,?,?,?,?,?,?,?,?,?)",
           ("fixture-q"+str(n),"SYNTHETIC_FIXTURE "+str(n)+": selecione a alternativa A.",
            json.dumps(["A) Correta","B) Outra","C) Terceira","D) Quarta","E) Quinta"]),"A","Matemática","Frações","FIXTURE",2026,"Fixture","Fiscal","VALIDADA"))
+        c.execute("insert into question_topic_classifications(id,question_id,topic_id,status,confidence,origin,reviewer,evidence,created_at) values(?,?,?,?,?,?,?,?,?)",
+          ("fixture-qtc-"+str(n),"fixture-q"+str(n),"fixture-topic","CONFIRMED",1.0,"SYNTHETIC_FIXTURE","ci","fixture-link","2026-12-16T00:00:00Z"))
     c.execute("insert into questions(id,enunciado,options_json,correct_option,disciplina,assunto,banca,ano,status) values(?,?,?,?,?,?,?,?,?)",
       ("fixture-held","SYNTHETIC_HELD_ITEM_NEVER_DISPLAY SYNTHETIC_SOURCE_ITEM",json.dumps(["A) Held","B) Other"]),"A","Matemática","Frações","FIXTURE",2026,"VALIDADA"))
 
