@@ -211,6 +211,7 @@ public class SystemSettingsService {
             appendBackupEvent("BACKUP_CREATED", filename, Map.of("filename", filename, "sizeBytes", Files.size(destination)));
             return Map.of("success", true, "filename", filename, "path", destination.toString(), "sizeBytes", Files.size(destination), "message", "Backup SQLite consistente criado e verificado.");
         } catch (Exception e) {
+            try { Files.deleteIfExists(destination); } catch (IOException ignored) { }
             throw new IllegalStateException("Backup não concluído; não use o arquivo parcial", e);
         }
     }

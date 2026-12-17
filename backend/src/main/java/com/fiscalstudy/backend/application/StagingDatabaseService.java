@@ -482,9 +482,9 @@ public class StagingDatabaseService {
             throw new IllegalArgumentException("Caminho do arquivo não localizado para questão: " + questionId);
         }
 
-        Path pdfPath = acervoRoot.resolve(relPath);
-        if (!Files.exists(pdfPath)) {
-            throw new IOException("Arquivo PDF não encontrado no acervo: " + pdfPath);
+        Path pdfPath = resolveConfinedFile(acervoRoot, relPath);
+        if (pdfPath == null) {
+            throw new IOException("Arquivo PDF não encontrado no acervo: " + acervoRoot.resolve(relPath).normalize());
         }
 
         // Cache em target
@@ -662,18 +662,46 @@ public class StagingDatabaseService {
             throw new IllegalArgumentException("Arquivo de staging não encontrado: " + fileId);
         }
 
-        Path pdfPath = acervoRoot.resolve(relPath).normalize();
-        if (Files.exists(pdfPath)) {
+        Path pdfPath = resolveConfinedFile(acervoRoot, relPath);
+        if (pdfPath != null) {
             return pdfPath;
         }
 
         // Tentar no diretório de uploads manuais ou alternativo
-        Path manualUpload = Paths.get("target", "staging_pipeline", "manual_uploads", relPath).toAbsolutePath().normalize();
-        if (Files.exists(manualUpload)) {
+        Path manualBase = Paths.get("target", "staging_pipeline", "manual_uploads").toAbsolutePath().normalize();
+        Path manualUpload = resolveConfinedFile(manualBase, relPath);
+        if (manualUpload != null) {
             return manualUpload;
         }
 
-        throw new IOException("Arquivo PDF não encontrado no acervo: " + pdfPath);
+        throw new IOException("Arquivo PDF não encontrado no acervo: " + acervoRoot.resolve(relPath).normalize());
+    }
+
+    private Path resolveConfinedFile(Path baseDir, String relPath) throws IOException {
+        if (relPath == null || relPath.isBlank()) {
+            throw new IllegalArgumentException("Caminho de arquivo vazio.");
+        }
+        Path relative = Paths.get(relPath);
+        if (relative.isAbsolute()) {
+            throw new IllegalArgumentException("Caminho absoluto não permitido para arquivo de staging.");
+        }
+        Path normalizedBase = baseDir.toAbsolutePath().normalize();
+        Path candidate = normalizedBase.resolve(relative).normalize();
+        if (!candidate.startsWith(normalizedBase)) {
+            throw new IllegalArgumentException("Caminho de arquivo escapa o diretório permitido.");
+        }
+        if (!Files.exists(candidate, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        if (Files.isSymbolicLink(candidate) || !Files.isRegularFile(candidate, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("Arquivo de staging inválido ou symlink não permitido.");
+        }
+        Path realBase = normalizedBase.toRealPath();
+        Path realCandidate = candidate.toRealPath();
+        if (!realCandidate.startsWith(realBase)) {
+            throw new IllegalArgumentException("Caminho real de arquivo escapa o diretório permitido.");
+        }
+        return realCandidate;
     }
 
     /**

@@ -66,7 +66,7 @@ public class IngestionPipelineService {
         synchronized (processLifecycle) {
             shuttingDown = true;
             for (var session : sessions.values()) {
-                if (Set.of("INSPECTING", "EXTRACTING", "PARSING_RESULTS").contains(session.getStatus())) {
+                if (session.getStatus() != null && Set.of("INSPECTING", "EXTRACTING", "PARSING_RESULTS").contains(session.getStatus())) {
                     session.setStatus("CANCELLED");
                     session.setStepDescription("Processamento interrompido pelo encerramento do aplicativo; pode ser retomado.");
                     session.setProgressPercent(0);
@@ -592,25 +592,44 @@ public class IngestionPipelineService {
         return updateQuestion(sessionId, questionId, req);
     }
 
+    private Path requireValidSessionDir(String sessionId) {
+        if (sessionId == null || !sessionId.matches("^[a-zA-Z0-9_-]+$")) {
+            throw new IllegalArgumentException("Identificador de sessão inválido.");
+        }
+        Path resolved = stagingRoot.resolve(sessionId).normalize();
+        if (!resolved.startsWith(stagingRoot)) {
+            throw new IllegalArgumentException("Caminho de sessão inválido.");
+        }
+        return resolved;
+    }
+
     public byte[] getEvidenceImage(String sessionId, String filename) throws IOException {
         QuestionAccessPolicy.requireUnmappedSourceRead(jdbcTemplate);
         // Sanitização contra directory traversal
         String safeName = Paths.get(filename).getFileName().toString();
-        Path evidencePath = stagingRoot.resolve(sessionId).resolve("output").resolve("evidence").resolve(safeName);
-        if (!Files.exists(evidencePath)) {
+        Path evidenceDir = requireValidSessionDir(sessionId).resolve("output").resolve("evidence").normalize();
+        Path evidencePath = evidenceDir.resolve(safeName).normalize();
+        if (!evidencePath.startsWith(evidenceDir)
+                || !Files.isRegularFile(evidencePath, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(evidencePath)) {
             throw new IllegalArgumentException("Imagem de evidência não encontrada: " + safeName);
+        }
+        if (!evidencePath.toRealPath().startsWith(evidenceDir.toRealPath())) {
+            throw new IllegalArgumentException("Caminho de evidência escapa o diretório permitido.");
         }
         return Files.readAllBytes(evidencePath);
     }
 
     public Path getPdfForSession(String sessionId) {
         QuestionAccessPolicy.requireUnmappedSourceRead(jdbcTemplate);
-        Path sessionUploads = stagingRoot.resolve(sessionId).resolve("uploads");
-        if (!Files.exists(sessionUploads)) {
+        Path sessionUploads = requireValidSessionDir(sessionId).resolve("uploads").normalize();
+        if (!Files.exists(sessionUploads, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
         try (var stream = Files.list(sessionUploads)) {
-            return stream.filter(p -> p.toString().toLowerCase().endsWith(".pdf"))
+            return stream.filter(p -> !Files.isSymbolicLink(p)
+                            && Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                            && p.toString().toLowerCase().endsWith(".pdf"))
                          .findFirst()
                          .orElse(null);
         } catch (IOException e) {
