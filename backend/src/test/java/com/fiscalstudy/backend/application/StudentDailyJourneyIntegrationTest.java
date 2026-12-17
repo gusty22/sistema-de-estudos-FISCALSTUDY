@@ -43,6 +43,7 @@ class StudentDailyJourneyIntegrationTest {
     @Autowired private LearningEvidenceService learningEvidence;
     @Autowired private PerformanceIntelligenceService performance;
     @Autowired private StudySessionService studySession;
+    @Autowired private AnalyticsProjectionService analyticsProjection;
     @Autowired private SystemSettingsService settingsService;
     @Autowired private DatabasePaths databasePaths;
 
@@ -132,7 +133,7 @@ class StudentDailyJourneyIntegrationTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM event_store WHERE event_type='RECOVERY_ATTEMPT_RECORDED' AND aggregate_id=?", Integer.class, revId));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM event_store WHERE event_type='REVISION_COMPLETED' AND aggregate_id=?", Integer.class, revId));
 
-        // 8. Contest isolation in PerformanceIntelligenceService (FSRS item rescheduled without duplicate rev-* row)
+        // 8. Contest isolation in PerformanceIntelligenceService & AnalyticsProjectionService.exportCsv
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM revision_calendar WHERE id LIKE 'rev-%' AND concurso_id = ?", Integer.class, c1));
         Map<String, Object> perfC1 = performance.getPerformanceDashboard(c1, null);
         Map<String, Object> perfC2 = performance.getPerformanceDashboard(c2, null);
@@ -142,6 +143,13 @@ class StudentDailyJourneyIntegrationTest {
         Map<String, Object> resumo2 = (Map<String, Object>) perfC2.get("resumo");
         assertEquals(0, ((Number) resumo1.get("revisoesExecutadas")).intValue()); // FSRS item rescheduled as PENDENTE
         assertEquals(0, ((Number) resumo2.get("revisoesExecutadas")).intValue());
+
+        Map<String, Object> calibC2 = performance.getCalibrationAndStudentModel(c2);
+        Map<String, Object> contentC2 = performance.getContentAnalysis(c2, "Direito Constitucional", "Direitos Fundamentais");
+        assertEquals(0, ((Number) ((Map<?, ?>) contentC2.get("historico")).get("totalRespostas")).intValue());
+        assertEquals(0, ((Number) ((Map<?, ?>) ((Map<?, ?>) calibC2.get("abaA_confianca")).get("matriz")).get("altaConfiancaAcerto")).intValue());
+        String csvC2 = analyticsProjection.exportCsv("ALL", Long.MAX_VALUE, c2);
+        assertFalse(csvC2.contains(q1));
 
         // 9. Physical backup & non-destructive restore preparation
         Map<String, Object> backup = settingsService.createConsistentBackup("tjmg_gate");

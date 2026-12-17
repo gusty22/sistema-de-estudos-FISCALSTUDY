@@ -162,10 +162,19 @@ public class AnalyticsProjectionService {
     }
 
     public String exportCsv(String originFilter) {
-        return exportCsv(originFilter, eventStoreRepository.getMaxRowid());
+        return exportCsv(originFilter, eventStoreRepository.getMaxRowid(), null);
     }
 
     public String exportCsv(String originFilter, long maxRowid) {
+        return exportCsv(originFilter, maxRowid, null);
+    }
+
+    public String exportCsv(String originFilter, long maxRowid, String concursoId) {
+        Set<String> allowedQuestionIds = null;
+        if (concursoId != null && !concursoId.isBlank()) {
+            allowedQuestionIds = questionRepository.findQuestionBatch(null, concursoId.trim(), null, null, true, 100000)
+                    .stream().map(Question::getId).collect(java.util.stream.Collectors.toSet());
+        }
         List<com.fiscalstudy.backend.domain.EventRecord> events = eventStoreRepository.getEventsUpTo("ANSWER_SUBMITTED", maxRowid);
 
         StringBuilder sb = new StringBuilder();
@@ -175,6 +184,9 @@ public class AnalyticsProjectionService {
             try {
                 JsonNode node = objectMapper.readTree(event.getPayloadJson());
                 String questionId = node.path("questionId").asText();
+                if (allowedQuestionIds != null && !allowedQuestionIds.contains(questionId)) {
+                    continue;
+                }
                 String selectedOption = node.path("selectedOption").asText();
                 String gabaritoStatus = node.path("gabaritoStatus").asText("DEFINITIVO");
                 JsonNode isCorrectNode = node.path("isCorrect");

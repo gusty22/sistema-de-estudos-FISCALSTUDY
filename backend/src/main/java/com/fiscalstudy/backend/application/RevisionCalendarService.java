@@ -433,9 +433,10 @@ public class RevisionCalendarService {
         String motivo = "Produzir evidência de recuperação ativa sem pistas preliminares.";
 
         String concId = null;
+        String sourceQuestionId = null;
         if (revisionId != null && !revisionId.isBlank()) {
             List<Map<String, Object>> rev = jdbcTemplate.queryForList(
-                    "SELECT concurso_id, disciplina, topico, tipo_revisao, justificativa_pedagogica FROM revision_calendar WHERE id = ?",
+                    "SELECT concurso_id, disciplina, topico, tipo_revisao, justificativa_pedagogica, source_id FROM revision_calendar WHERE id = ?",
                     revisionId
             );
             if (!rev.isEmpty()) {
@@ -444,20 +445,32 @@ public class RevisionCalendarService {
                 top = (String) rev.get(0).get("topico");
                 tipoRevisao = (String) rev.get(0).get("tipo_revisao");
                 motivo = (String) rev.get(0).get("justificativa_pedagogica");
+                sourceQuestionId = (String) rev.get(0).get("source_id");
             }
         }
 
         if (disc == null || top == null) throw new IllegalArgumentException("Informe disciplina e tópico da revisão");
         List<Map<String, Object>> questions;
         if (concId != null && !concId.isBlank()) {
-            questions = jdbcTemplate.queryForList(
-                    "SELECT q.id, q.enunciado AS statement, q.options_json, q.correct_option, q.justificativa AS commentary, q.texto_apoio AS support_text, q.banca AS board, q.ano AS year " +
-                    "FROM study_questions q " +
-                    "JOIN (" + QuestionClassificationService.CURRENT_LINKS + ") qc ON qc.question_id = q.id " +
-                    "JOIN edital_topicos et ON et.id = qc.topic_id " +
-                    "WHERE qc.status = 'CONFIRMED' AND et.concurso_id = ? AND q.status = 'VALIDADA' " +
-                    "AND (LOWER(et.assunto) = LOWER(?) OR LOWER(q.assunto) = LOWER(?)) ORDER BY q.id LIMIT 2",
-                    concId, top, top);
+            if (sourceQuestionId != null && !sourceQuestionId.isBlank()) {
+                questions = jdbcTemplate.queryForList(
+                        "SELECT q.id, q.enunciado AS statement, q.options_json, q.correct_option, q.justificativa AS commentary, q.texto_apoio AS support_text, q.banca AS board, q.ano AS year " +
+                        "FROM study_questions q " +
+                        "JOIN (" + QuestionClassificationService.CURRENT_LINKS + ") qc ON qc.question_id = q.id " +
+                        "JOIN edital_topicos et ON et.id = qc.topic_id " +
+                        "WHERE qc.status = 'CONFIRMED' AND et.concurso_id = ? AND q.status = 'VALIDADA' " +
+                        "AND LOWER(et.assunto) = LOWER(?) ORDER BY CASE WHEN q.id = ? THEN 1 ELSE 0 END, q.id LIMIT 2",
+                        concId, top, sourceQuestionId);
+            } else {
+                questions = jdbcTemplate.queryForList(
+                        "SELECT q.id, q.enunciado AS statement, q.options_json, q.correct_option, q.justificativa AS commentary, q.texto_apoio AS support_text, q.banca AS board, q.ano AS year " +
+                        "FROM study_questions q " +
+                        "JOIN (" + QuestionClassificationService.CURRENT_LINKS + ") qc ON qc.question_id = q.id " +
+                        "JOIN edital_topicos et ON et.id = qc.topic_id " +
+                        "WHERE qc.status = 'CONFIRMED' AND et.concurso_id = ? AND q.status = 'VALIDADA' " +
+                        "AND LOWER(et.assunto) = LOWER(?) ORDER BY q.id LIMIT 2",
+                        concId, top);
+            }
         } else {
             questions = jdbcTemplate.queryForList(
                     "SELECT id, enunciado AS statement, options_json, correct_option, justificativa AS commentary, texto_apoio AS support_text, banca AS board, ano AS year FROM study_questions WHERE disciplina = ? AND assunto = ? AND status = 'VALIDADA' ORDER BY id LIMIT 2", disc, top);

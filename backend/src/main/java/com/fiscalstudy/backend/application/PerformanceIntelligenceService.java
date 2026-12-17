@@ -383,16 +383,22 @@ public class PerformanceIntelligenceService {
         errosTax.put("E5_Desatencao", 0);
 
         try {
-            String sqlAttempts = """
+            StringBuilder sqlAttempts = new StringBuilder("""
                 SELECT e.aggregate_id, e.payload_json, e.occurred_at
                 FROM event_store e
                 LEFT JOIN study_questions q ON e.aggregate_id = q.id
                 WHERE e.event_type = 'ANSWER_SUBMITTED'
                   AND (q.disciplina = ? OR (? IS NULL AND q.disciplina IS NOT NULL))
                   AND (q.assunto = ? OR (? IS NULL AND q.assunto IS NOT NULL))
-                ORDER BY e.occurred_at ASC
-            """;
-            List<Map<String, Object>> attRows = LearningEventEligibility.query(jdbcTemplate, sqlAttempts, disciplina, disciplina, topico, topico);
+            """);
+            List<Object> attParams = new ArrayList<>(Arrays.asList(disciplina, disciplina, topico, topico));
+            if (concursoId != null && !concursoId.isBlank()) {
+                sqlAttempts.append(" AND EXISTS (SELECT 1 FROM (" + QuestionClassificationService.CURRENT_LINKS +
+                        ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.question_id = e.aggregate_id AND qc.status = 'CONFIRMED' AND et.concurso_id = ?)");
+                attParams.add(concursoId.trim());
+            }
+            sqlAttempts.append(" ORDER BY e.occurred_at ASC");
+            List<Map<String, Object>> attRows = LearningEventEligibility.query(jdbcTemplate, sqlAttempts.toString(), attParams.toArray());
             totalAttempts = attRows.size();
 
             Map<String,String> annotations=AttemptAnnotationView.latest(jdbcTemplate);
@@ -538,13 +544,19 @@ public class PerformanceIntelligenceService {
         Map<String, int[]> discConfMap = new LinkedHashMap<>(); // [amostra, acertos, somaConfianca]
 
         try {
-            String calibSql = """
+            StringBuilder calibSql = new StringBuilder("""
                 SELECT e.payload_json, q.disciplina
                 FROM event_store e
                 LEFT JOIN study_questions q ON e.aggregate_id = q.id
                 WHERE e.event_type = 'ANSWER_SUBMITTED'
-            """;
-            List<Map<String, Object>> calibRows = LearningEventEligibility.query(jdbcTemplate, calibSql);
+            """);
+            List<Object> calibParams = new ArrayList<>();
+            if (concursoId != null && !concursoId.isBlank()) {
+                calibSql.append(" AND EXISTS (SELECT 1 FROM (" + QuestionClassificationService.CURRENT_LINKS +
+                        ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.question_id = e.aggregate_id AND qc.status = 'CONFIRMED' AND et.concurso_id = ?)");
+                calibParams.add(concursoId.trim());
+            }
+            List<Map<String, Object>> calibRows = LearningEventEligibility.query(jdbcTemplate, calibSql.toString(), calibParams.toArray());
 
             for (Map<String, Object> cr : calibRows) {
                 String pJson = (String) cr.get("payload_json");
