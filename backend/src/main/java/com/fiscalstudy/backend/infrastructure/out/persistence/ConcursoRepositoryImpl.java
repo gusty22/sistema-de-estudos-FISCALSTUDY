@@ -161,15 +161,12 @@ public class ConcursoRepositoryImpl implements ConcursoRepository {
     public long countAvailableQuestions(String concursoId) {
         Optional<Concurso> cOpt = findById(concursoId);
         if (cOpt.isEmpty()) return 0;
-        Concurso c = cOpt.get();
-
-        String sql = "SELECT count(*) FROM study_questions WHERE 1=1 ";
-        if (c.getBanca() != null) sql += " AND banca = '" + c.getBanca().replace("'", "''") + "'";
-        if (c.getAno() != null) sql += " AND ano = " + c.getAno();
-        if (c.getCargo() != null) sql += " AND cargo = '" + c.getCargo().replace("'", "''") + "'";
+        String sql = "SELECT count(*) FROM study_questions q WHERE (q.status='VALIDADA' OR q.status IS NULL) AND EXISTS (" +
+                "SELECT 1 FROM (" + com.fiscalstudy.backend.application.QuestionClassificationService.CURRENT_LINKS +
+                ") qc JOIN edital_topicos et ON et.id=qc.topic_id WHERE qc.question_id=q.id AND qc.status='CONFIRMED' AND et.concurso_id=?)";
 
         try {
-            Long count = jdbcTemplate.queryForObject(sql, Long.class);
+            Long count = jdbcTemplate.queryForObject(sql, Long.class, concursoId);
             return count != null ? count : 0;
         } catch (Exception e) {
             return 0;

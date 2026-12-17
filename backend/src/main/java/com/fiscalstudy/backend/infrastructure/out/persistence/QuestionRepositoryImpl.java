@@ -53,38 +53,10 @@ public class QuestionRepositoryImpl implements QuestionRepository {
         List<Object> params = new java.util.ArrayList<>();
 
         if (concursoId != null && !concursoId.isBlank()) {
-            boolean matchedConcurso = false;
-            try {
-                List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT banca, ano, cargo, orgao FROM concursos WHERE id = ?", concursoId.trim());
-                if (!rows.isEmpty()) {
-                    Map<String, Object> cRow = rows.get(0);
-                    Object cargo = cRow.get("cargo");
-                    Object orgao = cRow.get("orgao");
-
-                    sql.append("AND (");
-                    sql.append("disciplina IN (SELECT DISTINCT disciplina FROM edital_topicos WHERE concurso_id = ?) ");
-                    params.add(concursoId.trim());
-
-                    if (cargo != null && !String.valueOf(cargo).isBlank()) {
-                        sql.append("OR LOWER(cargo) LIKE ? ");
-                        params.add("%" + String.valueOf(cargo).trim().toLowerCase() + "%");
-                    }
-                    if (orgao != null && !String.valueOf(orgao).isBlank()) {
-                        sql.append("OR LOWER(orgao) LIKE ? ");
-                        params.add("%" + String.valueOf(orgao).trim().toLowerCase() + "%");
-                    }
-                    sql.append(") ");
-                    matchedConcurso = true;
-                }
-            } catch (Exception ignored) {}
-
-            if (!matchedConcurso) {
-                sql.append("AND (cargo LIKE ? OR orgao LIKE ? OR disciplina LIKE ?) ");
-                String pat = "%" + concursoId.trim() + "%";
-                params.add(pat);
-                params.add(pat);
-                params.add(pat);
-            }
+            sql.append("AND EXISTS (SELECT 1 FROM (" + com.fiscalstudy.backend.application.QuestionClassificationService.CURRENT_LINKS +
+                    ") qc JOIN edital_topicos et ON et.id=qc.topic_id JOIN concursos c ON c.id=et.concurso_id " +
+                    "WHERE qc.question_id=q.id AND qc.status='CONFIRMED' AND c.id=?) ");
+            params.add(concursoId.trim());
         }
 
         if (disciplina != null && !disciplina.isBlank()) {

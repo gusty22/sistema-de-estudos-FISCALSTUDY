@@ -29,10 +29,19 @@ public class StagingDatabaseService {
     private final Path stagingDbPath;
     private final Path acervoRoot;
     private final Path evidenceCacheDir;
+    private final com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths;
+    private final String pythonExecutable;
+
+    public StagingDatabaseService(JdbcTemplate operationalJdbcTemplate, com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths) {
+        this(operationalJdbcTemplate, paths, "python");
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public StagingDatabaseService(JdbcTemplate operationalJdbcTemplate, com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths) {
+    public StagingDatabaseService(JdbcTemplate operationalJdbcTemplate, com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths,
+            @org.springframework.beans.factory.annotation.Value("${fiscalstudy.python-executable:python}") String pythonExecutable) {
         this.operationalJdbcTemplate = operationalJdbcTemplate;
+        this.paths = paths;
+        this.pythonExecutable = pythonExecutable;
         this.objectMapper = new ObjectMapper();
 
         this.stagingDbPath = paths.stagingDatabase();
@@ -473,9 +482,9 @@ public class StagingDatabaseService {
             throw new IllegalArgumentException("Caminho do arquivo não localizado para questão: " + questionId);
         }
 
-        Path pdfPath = acervoRoot.resolve(relPath);
-        if (!Files.exists(pdfPath)) {
-            throw new IOException("Arquivo PDF não encontrado no acervo: " + pdfPath);
+        Path pdfPath = resolveConfinedFile(acervoRoot, relPath);
+        if (pdfPath == null) {
+            throw new IOException("Arquivo PDF não encontrado no acervo: " + acervoRoot.resolve(relPath).normalize());
         }
 
         // Cache em target
@@ -487,24 +496,20 @@ public class StagingDatabaseService {
         }
 
         // Executar render_page.py
-        Path renderScript = Paths.get("ingestion", "render_page.py").toAbsolutePath().normalize();
-        if (!Files.exists(renderScript)) {
-            renderScript = Paths.get("..", "ingestion", "render_page.py").toAbsolutePath().normalize();
-        }
+        Path renderScript = paths.projectRoot().resolve("ingestion/render_page.py");
 
-        ProcessBuilder pb = new ProcessBuilder(
-                "py",
+        List<String> command = List.of(
+                pythonExecutable,
                 renderScript.toString(),
                 "--pdf", pdfPath.toString(),
                 "--page", String.valueOf(pageNum),
                 "--output", cachedFile.toString(),
                 "--dpi", "150"
         );
-        pb.redirectErrorStream(true);
-
         try {
-            Process process = pb.start();
-            int exitCode = process.waitFor();
+            var result = com.fiscalstudy.backend.infrastructure.process.BoundedProcess.run(command,
+                    paths.projectRoot(), java.time.Duration.ofSeconds(30), Map.of());
+            int exitCode = result.exitCode();
             if (exitCode != 0 || !Files.exists(cachedFile)) {
                 throw new IOException("Falha ao renderizar página do PDF com script python (código " + exitCode + ")");
             }
@@ -532,24 +537,20 @@ public class StagingDatabaseService {
             return Files.readAllBytes(cachedFile);
         }
 
-        Path renderScript = Paths.get("ingestion", "render_page.py").toAbsolutePath().normalize();
-        if (!Files.exists(renderScript)) {
-            renderScript = Paths.get("..", "ingestion", "render_page.py").toAbsolutePath().normalize();
-        }
+        Path renderScript = paths.projectRoot().resolve("ingestion/render_page.py");
 
-        ProcessBuilder pb = new ProcessBuilder(
-                "py",
+        List<String> command = List.of(
+                pythonExecutable,
                 renderScript.toString(),
                 "--pdf", pdfPath.toString(),
                 "--page", String.valueOf(pageNum),
                 "--output", cachedFile.toString(),
                 "--dpi", "150"
         );
-        pb.redirectErrorStream(true);
-
         try {
-            Process process = pb.start();
-            int exitCode = process.waitFor();
+            var result = com.fiscalstudy.backend.infrastructure.process.BoundedProcess.run(command,
+                    paths.projectRoot(), java.time.Duration.ofSeconds(30), Map.of());
+            int exitCode = result.exitCode();
             if (exitCode != 0 || !Files.exists(cachedFile)) {
                 throw new IOException("Falha ao renderizar página " + pageNum + " do arquivo " + fileId);
             }
@@ -596,12 +597,11 @@ public class StagingDatabaseService {
      * Publica questões aprovadas no banco operacional com backup físico prévio e verificação de integridade.
      */
     public Map<String, Object> publishToOperationalDb(String fileId, boolean includeStructurallyValid) {
-        Path script = Paths.get("ingestion", "publish_verified.py").toAbsolutePath().normalize();
-        if (!Files.exists(script)) {
-            script = Paths.get("..", "ingestion", "publish_verified.py").toAbsolutePath().normalize();
-        }
+        Path script = paths.projectRoot().resolve("ingestion/publish_verified.py");
 
-        List<String> cmd = new ArrayList<>(List.of("py", script.toString()));
+        List<String> cmd = new ArrayList<>(List.of(pythonExecutable, script.toString(),
+                "--operational-db", paths.mainDatabase().toString(),
+                "--staging-db", stagingDbPath.toString(), "--backup-dir", paths.backupDirectory().toString()));
         if (fileId != null && !fileId.isBlank()) {
             cmd.add("--file-id");
             cmd.add(fileId);
@@ -612,22 +612,28 @@ public class StagingDatabaseService {
             cmd.add("--include-valid");
         }
 
-        ProcessBuilder pb = new ProcessBuilder(cmd);
         try {
-            Process process = pb.start();
-            String output = new String(process.getInputStream().readAllBytes());
-            int exitCode = process.waitFor();
-            if (exitCode != 0) {
-                String error = new String(process.getErrorStream().readAllBytes());
-                throw new RuntimeException("Falha na publicação: " + error);
+            var result = com.fiscalstudy.backend.infrastructure.process.BoundedProcess.run(
+                    cmd, paths.projectRoot(), java.time.Duration.ofMinutes(2), Map.of());
+            String output = result.output();
+            if (result.exitCode() != 0) {
+                throw new RuntimeException("Falha na publicação: " + output);
             }
-
-            int jsonStart = output.lastIndexOf('{');
-            if (jsonStart != -1) {
-                return objectMapper.readValue(output.substring(jsonStart), new TypeReference<Map<String, Object>>() {});
+            for (String line : output.lines().toList()) {
+                if (line.startsWith("FISCALSTUDY_RESULT_JSON=")) {
+                    return objectMapper.readValue(line.substring("FISCALSTUDY_RESULT_JSON=".length()), new TypeReference<Map<String, Object>>() {});
+                }
             }
-            return Map.of("status", "SUCCESS", "raw_output", output);
+            // Compatibility with the previous publisher's pretty-printed root object.
+            for (int start = output.indexOf('{'); start >= 0; start = output.indexOf('{', start + 1)) {
+                try {
+                    Map<String, Object> parsed = objectMapper.readValue(output.substring(start), new TypeReference<Map<String, Object>>() {});
+                    if (parsed.containsKey("status")) return parsed;
+                } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) { }
+            }
+            throw new IOException("Publicador não retornou um resultado JSON válido");
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             logger.error("Error during authorized publication", e);
             throw new RuntimeException("Erro ao publicar: " + e.getMessage(), e);
         }
@@ -656,18 +662,46 @@ public class StagingDatabaseService {
             throw new IllegalArgumentException("Arquivo de staging não encontrado: " + fileId);
         }
 
-        Path pdfPath = acervoRoot.resolve(relPath).normalize();
-        if (Files.exists(pdfPath)) {
+        Path pdfPath = resolveConfinedFile(acervoRoot, relPath);
+        if (pdfPath != null) {
             return pdfPath;
         }
 
         // Tentar no diretório de uploads manuais ou alternativo
-        Path manualUpload = Paths.get("target", "staging_pipeline", "manual_uploads", relPath).toAbsolutePath().normalize();
-        if (Files.exists(manualUpload)) {
+        Path manualBase = Paths.get("target", "staging_pipeline", "manual_uploads").toAbsolutePath().normalize();
+        Path manualUpload = resolveConfinedFile(manualBase, relPath);
+        if (manualUpload != null) {
             return manualUpload;
         }
 
-        throw new IOException("Arquivo PDF não encontrado no acervo: " + pdfPath);
+        throw new IOException("Arquivo PDF não encontrado no acervo: " + acervoRoot.resolve(relPath).normalize());
+    }
+
+    private Path resolveConfinedFile(Path baseDir, String relPath) throws IOException {
+        if (relPath == null || relPath.isBlank()) {
+            throw new IllegalArgumentException("Caminho de arquivo vazio.");
+        }
+        Path relative = Paths.get(relPath);
+        if (relative.isAbsolute()) {
+            throw new IllegalArgumentException("Caminho absoluto não permitido para arquivo de staging.");
+        }
+        Path normalizedBase = baseDir.toAbsolutePath().normalize();
+        Path candidate = normalizedBase.resolve(relative).normalize();
+        if (!candidate.startsWith(normalizedBase)) {
+            throw new IllegalArgumentException("Caminho de arquivo escapa o diretório permitido.");
+        }
+        if (!Files.exists(candidate, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        if (Files.isSymbolicLink(candidate) || !Files.isRegularFile(candidate, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("Arquivo de staging inválido ou symlink não permitido.");
+        }
+        Path realBase = normalizedBase.toRealPath();
+        Path realCandidate = candidate.toRealPath();
+        if (!realCandidate.startsWith(realBase)) {
+            throw new IllegalArgumentException("Caminho real de arquivo escapa o diretório permitido.");
+        }
+        return realCandidate;
     }
 
     /**

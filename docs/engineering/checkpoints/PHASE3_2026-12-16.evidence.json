@@ -1,0 +1,208 @@
+{
+  "date": "2026-12-16",
+  "composition": "1d4ebfbec807db8db8d3a2f76d29169bdd8812cc",
+  "main": "bc2908c2122a7fba953a270f7b7a135bbd4675ed",
+  "runtime_code_cutoff": "c9d1f82",
+  "replay_code_commit": "b37dd0fcccdd6a79f0a00f1b8dfc0a8189ffd86c",
+  "upstream_PR111": "8c75a9848aa6debe9b0053eb142d4ad8934482eb",
+  "checks": [
+    {
+      "name": "backend",
+      "status": "PASS",
+      "execution_commit": "9b6aa050f731e391ff940b5fe5ea5a6fce16caf9",
+      "count": 472,
+      "command": "node scripts/validate-backend.cjs -f <artifact>/backend/pom.xml test",
+      "log": "backend-20261216.log",
+      "log_sha256": "99f1edf658217b4a28ba20f8e6e6463530dad5d135a0e2052aaf6e8b2f2dc65a"
+    },
+    {
+      "name": "frontend",
+      "status": "PASS",
+      "execution_commit": "9b6aa050f731e391ff940b5fe5ea5a6fce16caf9",
+      "count": 133,
+      "command": "node --test frontend/tests/*.test.mjs",
+      "log": "frontend-20261216.log",
+      "log_sha256": "a59e4b1697df4ea2415d1d9f69107b1ad6ca2901c930283eb21e30dd90fee4cb"
+    },
+    {
+      "name": "python",
+      "status": "PASS",
+      "execution_commit": "9b6aa050f731e391ff940b5fe5ea5a6fce16caf9",
+      "count": 28,
+      "command": "unittest: complete_ingestion_lifecycle, inventory_integrity, local_runtime, publication_integrity, golden_set_q15, pipeline_resilience",
+      "log": "python-verified-20261216.log",
+      "log_sha256": "10ef17bbb5886565978d1b17650986192f33722a5861065e0bc4e7963511d56d"
+    },
+    {
+      "name": "R",
+      "status": "PASS",
+      "execution_commit": "535f1d8c0111becc385a778c26c87e7e8c207e6c",
+      "count": 1151,
+      "command": "python scripts/validate-r-temporary.py",
+      "log": "r-20261216.log",
+      "log_sha256": "e446779c665f8e586a5281a56fbde73faf57f421fa139e8255b04146e4faa48b"
+    },
+    {
+      "name": "HTTP/PDF",
+      "status": "PASS",
+      "execution_commit": "1d4ebfbec807db8db8d3a2f76d29169bdd8812cc",
+      "count": null,
+      "command": "python scripts/homologate-isolated-http.py <artifact-backend> --pdf",
+      "log": "http-verified-20261216.log",
+      "log_sha256": "43a0081b02dee44bf8866885cd28a85ed2c050bb3040cef7e92eb69396099952"
+    },
+    {
+      "name": "canaries",
+      "status": "PASS",
+      "execution_commit": "1d4ebfbec807db8db8d3a2f76d29169bdd8812cc",
+      "count": 3,
+      "command": "FISCALSTUDY_TEST_ARTIFACTS=<artifact> python -m unittest discover -s scripts -p test_isolated_environment.py",
+      "log": "canaries-20261216.log",
+      "log_sha256": "de9d41d34f8f1e4310f346595cf33c5e0b04c7f985bd56bfd36fb72f1e02784b"
+    },
+    {
+      "name": "launcher prepare",
+      "status": "PASS",
+      "execution_commit": "1d4ebfbec807db8db8d3a2f76d29169bdd8812cc",
+      "count": null,
+      "command": "python scripts/local_runtime.py prepare",
+      "log": "launcher-prepare-20261216.log",
+      "log_sha256": "a3218f0ec0701e08b9f04f736e2e62d07e96b461c9857795d1583a423f105da7"
+    },
+    {
+      "name": "launcher lifecycle",
+      "status": "PASS",
+      "execution_commit": "1d4ebfbec807db8db8d3a2f76d29169bdd8812cc",
+      "count": null,
+      "command": "python scripts/local_runtime.py start; synthetic identity/proxy/foreign-runId409 smoke; python scripts/local_runtime.py stop",
+      "log": "launcher-stop-20261216.log",
+      "log_sha256": "9f6f9c0cf95e2a6fa19443c6e0b3c2c3cc8b2544ad575a9f494bb84ec44baaab"
+    },
+    {
+      "name": "frontend build",
+      "status": "PASS",
+      "execution_commit": "9b6aa050f731e391ff940b5fe5ea5a6fce16caf9",
+      "count": null,
+      "command": "tsc -b frontend/tsconfig.json; vite build frontend --outDir <artifact>/frontend-dist",
+      "log": "frontend-build-20261216.log",
+      "log_sha256": "7ca9409a5f950f1816019cc4cba98a02b8481ee3b64b898c84d9a92cbf956c14"
+    },
+    {
+      "name": "frontend lint",
+      "status": "PASS",
+      "execution_commit": "9b6aa050f731e391ff940b5fe5ea5a6fce16caf9",
+      "count": null,
+      "command": "oxlint frontend",
+      "log": "frontend-lint-20261216.log",
+      "log_sha256": "aaa26fcf7c15736e2935faaeccd1e7e73cee2dad46beda49d74e6d4a4648d6f0"
+    }
+  ],
+  "source_blobs": [
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/application/IngestionPipelineService.java",
+      "git_blob_sha1": "deac38248378c6407bba55b14977a2aa8d21ef68"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/application/StagingDatabaseService.java",
+      "git_blob_sha1": "e3f4d1aad1833f277c6b122ae3f5df7c28aad322"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/config/DatabasePaths.java",
+      "git_blob_sha1": "e0a06f602eb823916fe0314d437e7bca6f3eb133"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/LocalAccessFilter.java",
+      "git_blob_sha1": "05a5b66c1dde2a9eaab0b3a8d4ca9ff8fe138dbb"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/RuntimeControlController.java",
+      "git_blob_sha1": "5992b763109790a3c2ad10e8457919072f6da382"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/out/persistence/ConcursoRepositoryImpl.java",
+      "git_blob_sha1": "3d52abd5e583e54c880f8ff64ff9a26dadedbb9b"
+    },
+    {
+      "path": "backend/src/main/java/com/fiscalstudy/backend/infrastructure/out/persistence/QuestionRepositoryImpl.java",
+      "git_blob_sha1": "42ac3add71cd0547f837f53e9753a49918f4ec66"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/application/IngestionConcurrencyTest.java",
+      "git_blob_sha1": "a6fc95c29781a4386d3b1f91575afd6ee72352ec"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/application/IngestionShutdownTest.java",
+      "git_blob_sha1": "bdd1c89a853970204f6ef4907edde379bcb8e4ff"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/application/StagingPublicationEnvironmentTest.java",
+      "git_blob_sha1": "9f0ebaad8a2f8a775cd0a38f8bbd0464b63bbbb5"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/infrastructure/config/OperationalDirectoriesTest.java",
+      "git_blob_sha1": "38a56b84f827ead5498cf2ce11d9e784cfd86b7f"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/infrastructure/in/web/EditalPostEditalAndEditingIntegrationTest.java",
+      "git_blob_sha1": "5e99c61d37927700addc9686228c849f8dd77057"
+    },
+    {
+      "path": "backend/src/test/java/com/fiscalstudy/backend/infrastructure/out/persistence/QuestionContestSelectionIntegrityTest.java",
+      "git_blob_sha1": "a2acd48c1dbfcacb586a8da6e821a24fde6db48e"
+    },
+    {
+      "path": "scripts/diagnose-local-storage.py",
+      "git_blob_sha1": "1228ec3c598ef822b21d67ef1b3a2fcc044112cc"
+    },
+    {
+      "path": "scripts/homologate-isolated-http.py",
+      "git_blob_sha1": "c59c693454c816bc483b05b3f5b1fdafb3b9889a"
+    },
+    {
+      "path": "scripts/local_runtime.py",
+      "git_blob_sha1": "28650986625a4438231a7d7b92e2b7ac8b0b4053"
+    },
+    {
+      "path": "scripts/start-isolated-frontend.mjs",
+      "git_blob_sha1": "e5aad0bc0493878aabf0e9c09e6df441fd452b7c"
+    },
+    {
+      "path": "scripts/start-local.ps1",
+      "git_blob_sha1": "d4e6e253378b1c8aae7f872180276f52244b9044"
+    },
+    {
+      "path": "scripts/validate-backend-temporary.py",
+      "git_blob_sha1": "2be30d9740149b3d6a652002a529246c7ed63edf"
+    },
+    {
+      "path": "frontend/src/components/onboarding/AssistenteObjetivoWizard.tsx",
+      "git_blob_sha1": "bdcff81914688b0f4aa1366cfc725da788d0d4ec"
+    },
+    {
+      "path": "frontend/src/utils/contestCreation.ts",
+      "git_blob_sha1": "5f713ca5135b274a518820819ce3d0bf96492edf"
+    },
+    {
+      "path": "frontend/tests/wizard-creation-retry.test.mjs",
+      "git_blob_sha1": "e0f5928e3d724cf67b889ca9b6e84ee633f96470"
+    },
+    {
+      "path": "ingestion/publish_verified.py",
+      "git_blob_sha1": "ec506a79db1cf1f307b092a1e98f54c9c63e1dfb"
+    }
+  ],
+  "R_tree": "3e3f7271e195114f40f4257f37d6c0cf8e43f617",
+  "free_bytes_at_record": 347160576,
+  "operational_decision": "NO-GO until human integration, final required CI and stable storage margin",
+  "personal_database_accessed": false,
+  "REAL_STUDY_started": false,
+  "append_only_preserved": true,
+  "model_changes": false,
+  "notes": [
+    "Results belong to execution commits listed, not inferred from later documentation HEADs.",
+    "HTTP-only script refinements after backend execution did not change backend source blobs.",
+    "R source tree is identical across listed composition commits.",
+    "Logs are synthetic local artifacts; no runtime token is versioned.",
+    "One historical Gitleaks false positive is a verified Git source-object hash, scoped by immutable commit/file/rule/line fingerprint. Paths and hashes are separate in this schema."
+  ]
+}

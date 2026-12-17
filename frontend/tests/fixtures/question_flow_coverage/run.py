@@ -36,9 +36,12 @@ def main():
                 assert db.execute('select count(*) from event_store').fetchone()[0]==0
                 assert db.execute('select count(*) from questions').fetchone()[0]==0
                 db.execute("insert into concursos(id,nome,orgao,cargo,banca,ano) values('flow-contest','SYNTHETIC_FLOW','Fixture','Fiscal','FIXTURE',2026)")
+                db.execute("insert into edital_topicos(id,edital_id,concurso_id,disciplina,assunto,peso,confirmado_humano) values('flow-topic','flow-edital','flow-contest','Matemática','Frações',1.0,1)")
                 for n in range(1,4):
                     db.execute('insert into questions(id,enunciado,options_json,correct_option,disciplina,assunto,banca,ano,status,orgao,cargo) values(?,?,?,?,?,?,?,?,?,?,?)',
                         ('flow-q'+str(n),'SYNTHETIC_FLOW '+str(n)+': selecione A.',json.dumps(['A) Correta','B) Outra','C) Terceira','D) Quarta']),'A','Matemática','Frações','FIXTURE',2026,'VALIDADA','Fixture','Fiscal'))
+                    db.execute("insert into question_topic_classifications(id,question_id,topic_id,status,confidence,origin,reviewer,evidence,created_at) values(?,?,?,?,?,?,?,?,?)",
+                        ('flow-qtc-'+str(n),'flow-q'+str(n),'flow-topic','CONFIRMED',1.0,'SYNTHETIC_FIXTURE','ci','fixture-link','2026-12-16T00:00:00Z'))
             processes.append(subprocess.Popen(['npm','run','dev','--','--host','127.0.0.1','--strictPort'],cwd=ROOT/'frontend',env=env,stdout=logs[1],stderr=subprocess.STDOUT,start_new_session=True))
             wait('http://127.0.0.1:5173/')
             subprocess.run(['node',str(ROOT/'frontend/tests/browser/question-flow-coverage.cjs')],cwd=ROOT,env=env,check=True,timeout=200)

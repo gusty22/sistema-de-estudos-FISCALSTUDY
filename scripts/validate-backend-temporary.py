@@ -52,6 +52,8 @@ def main():
                 root / f"backend/src/{directory}/resources")
     pom.write(project / "pom.xml", encoding="utf-8", xml_declaration=True)
     env = dict(os.environ)
+    if os.name == "nt":
+        env.update(LC_ALL="C", LANG="C")
     tool_options = {"FISCALSTUDY_MAVEN_HOME", "FISCALSTUDY_RSCRIPT", "FISCALSTUDY_R_LIBS", "FISCALSTUDY_PYTHON"}
     for key in list(env):
         if (key.startswith("SPRING_") or
