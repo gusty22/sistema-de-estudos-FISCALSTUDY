@@ -125,13 +125,18 @@ public class MaestroOrchestratorService {
                     ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.question_id = e.aggregate_id AND qc.status = 'CONFIRMED' AND et.concurso_id = ?)",
                     concursoId
             );
-            int tot = attempts.size();
+            int tot = 0;
             int ac = 0;
             for (Map<String, Object> r : attempts) {
                 String payload = (String) r.get("payload_json");
-                if (payload != null && payload.contains("\"isCorrect\":true")) {
-                    ac++;
-                }
+                if (payload == null) continue;
+                try {
+                    var node = objectMapper.readTree(payload);
+                    if ("ANULADA".equalsIgnoreCase(node.path("gabaritoStatus").asText(""))) continue;
+                    if (!node.hasNonNull("isCorrect")) continue;
+                    tot++;
+                    if (node.path("isCorrect").asBoolean(false)) ac++;
+                } catch (Exception ignored) {}
             }
             if (tot > 0) {
                 evidenciaInsuficiente = false;

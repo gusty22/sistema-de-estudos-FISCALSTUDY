@@ -161,4 +161,34 @@ class StudentDailyJourneyIntegrationTest {
         assertTrue(Files.isRegularFile(Path.of((String) restored.get("preparedDatabase"))));
         assertTrue(Files.isRegularFile(databasePaths.mainDatabase()));
     }
+
+    @Test
+    void fsrsExecutionPrefersConfirmedTransferQuestionAndAvoidsCompetingScheduler() {
+        jdbc.update("INSERT INTO concursos(id,nome,orgao,cargo,banca,ano) VALUES('c-fsrs','TJMG','TJMG','Oficial','IBFC',2022)");
+        jdbc.update("INSERT INTO edital_topicos(id,edital_id,concurso_id,disciplina,assunto,peso,confirmado_humano) VALUES('t-fsrs','e1','c-fsrs','Constitucional','Garantias',3.0,1)");
+        jdbc.update("INSERT INTO questions(id,enunciado,options_json,correct_option,disciplina,assunto,banca,ano,orgao,cargo,status) VALUES('q-src','Src','[\"A\",\"B\"]','A','Constitucional','Garantias','IBFC',2022,'TJMG','Oficial','VALIDADA')");
+        jdbc.update("INSERT INTO questions(id,enunciado,options_json,correct_option,disciplina,assunto,banca,ano,orgao,cargo,status) VALUES('q-xfer','Xfer','[\"A\",\"B\"]','B','Constitucional','Garantias','IBFC',2022,'TJMG','Oficial','VALIDADA')");
+        jdbc.update("INSERT INTO question_topic_classifications(id,question_id,topic_id,status,confidence,origin,reviewer,evidence,created_at) VALUES('qtc-src','q-src','t-fsrs','CONFIRMED',1.0,'HUMAN','u','ok','2026-12-16T00:00:00Z')");
+        jdbc.update("INSERT INTO question_topic_classifications(id,question_id,topic_id,status,confidence,origin,reviewer,evidence,created_at) VALUES('qtc-xfer','q-xfer','t-fsrs','CONFIRMED',1.0,'HUMAN','u','ok','2026-12-16T00:00:00Z')");
+
+        learningEvidence.projectAttempt("att-f1", "q-src", Instant.parse("2026-12-10T10:00:00Z"), true, "REAL_STUDY", 4, false, Map.of());
+        String revId = "fsrs-q-src-t-fsrs";
+
+        var clock = Clock.fixed(Instant.parse("2026-12-17T10:00:00Z"), ZoneId.of("America/Sao_Paulo"));
+        var fsrsService = new RevisionCalendarService(jdbc, eventStore, clock, learningEvidence);
+
+        Map<String, Object> ctx = fsrsService.getRevisionExecutionContext(revId, null, null);
+        assertEquals("SOURCE_QUESTION_AVAILABLE", ctx.get("contentStatus"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> first = (Map<String, Object>) ctx.get("primeiraQuestao");
+        assertEquals("q-xfer", first.get("id"));
+
+        Map<String, Object> res = fsrsService.recordRecoveryAttempt(revId, true, 5, "ok", false, 30, "s-fsrs-1");
+        assertEquals(Boolean.TRUE, res.get("success"));
+        assertEquals("REAGENDADA_FSRS", res.get("novoStatus"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM revision_calendar WHERE id LIKE 'rev-%' AND concurso_id='c-fsrs'", Integer.class));
+
+        Map<String, Object> dup = fsrsService.recordRecoveryAttempt(revId, true, 5, "ok", false, 30, "s-fsrs-1");
+        assertEquals(Boolean.TRUE, dup.get("alreadyCompleted"));
+    }
 }

@@ -15,6 +15,7 @@ import java.util.*;
 public class RevisionCalendarService {
 
     private static final Logger log = LoggerFactory.getLogger(RevisionCalendarService.class);
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
     private final JdbcTemplate jdbcTemplate;
     private final EventStoreRepository eventStoreRepository;
 
@@ -539,10 +540,24 @@ public class RevisionCalendarService {
             );
             String qId = !fsrsRows.isEmpty() ? (String) fsrsRows.get(0).get("source_id") : null;
             String eventKey = "rev-attempt:" + revisionId + ":" + (sessionId != null ? sessionId : "manual");
-            String payload = String.format(Locale.US,
-                    "{\"revisionId\":\"%s\",\"recuperou\":%b,\"confianca\":%d,\"precisouExemplo\":%b,\"tempoSegundos\":%d}",
-                    revisionId, recuperouComSucesso, nivelConfianca, precisouExemplo, tempoSegundos
-            );
+            String payload;
+            String completePayload;
+            try {
+                payload = JSON.writeValueAsString(Map.of(
+                        "revisionId", revisionId,
+                        "recuperou", recuperouComSucesso,
+                        "confianca", nivelConfianca,
+                        "precisouExemplo", precisouExemplo,
+                        "tempoSegundos", tempoSegundos
+                ));
+                completePayload = JSON.writeValueAsString(Map.of(
+                        "revisionId", revisionId,
+                        "taxaAcerto", taxaAcerto,
+                        "authority", "FSRS"
+                ));
+            } catch (Exception ex) {
+                throw new IllegalStateException("Erro ao serializar evento de revisão", ex);
+            }
             boolean firstAttempt = eventStoreRepository.appendEventOnce(
                     eventKey,
                     "RECOVERY_ATTEMPT_RECORDED",
@@ -581,7 +596,7 @@ public class RevisionCalendarService {
                     revisionId,
                     sessionId != null ? sessionId : "manual",
                     java.time.Instant.now(clock).toString(),
-                    String.format(Locale.US, "{\"revisionId\":\"%s\",\"taxaAcerto\":%.2f,\"authority\":\"FSRS\"}", revisionId, taxaAcerto)
+                    completePayload
             );
             List<Map<String, Object>> updatedRows = jdbcTemplate.queryForList(
                     "SELECT data_agendada, intervalo_dias, justificativa_pedagogica FROM revision_calendar WHERE id = ?",
