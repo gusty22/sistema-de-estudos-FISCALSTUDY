@@ -7,13 +7,13 @@ Este roteiro orienta o início do uso pessoal diário do FiscalStudy para prepar
 ## 1. Pré-requisitos e Segurança Operacional
 
 1. **Separar ambiente pessoal de ambiente sintético:**
-   - O estudo pessoal (`REAL_STUDY`) utiliza o banco operacional padrão configurado na instância local (`127.0.0.1:8080` + Vite `127.0.0.1:5173`).
+   - Após a integração e decisão GO do mantenedor, siga [Inicialização local — Fase 3](../LOCAL_RUNTIME.md). O launcher usa API `127.0.0.1:18080` e interface `127.0.0.1:15173`, com configuração pessoal separada e autorização explícita. O padrão do launcher é `synthetic`; não inicie uma sessão real durante a homologação.
    - Nunca aponte scripts de teste (`AUTOMATED_TEST`) ou diretórios `isolated-runs` para a base pessoal.
 2. **Token administrativo (apenas em memória):**
-   - Para operações de ingestão (`/api/v1/ingestion/*`) e backup (`/api/v1/system/backup/*`), configure `FISCALSTUDY_SECURITY_ADMIN_TOKEN` no ambiente local do backend antes de iniciá-lo e informe o token apenas na interface (`Importar Provas/PDFs` → `Token administrativo` → `🔑 Aplicar Token`).
+   - Com o launcher conjunto, obtenha o token temporário do campo `token` em `runtime.json`, no diretório de artefatos do ambiente pessoal, e informe-o apenas na interface (`Importar Provas/PDFs` → `Token administrativo` → `🔑 Aplicar Token`). Esse arquivo local não deve ser versionado. Na inicialização manual de desenvolvimento, configure o token conforme o perfil utilizado; não combine instruções de portas e variáveis de launchers diferentes.
    - Nunca versione tokens no Git nem os exponha em variáveis `VITE_*`.
 3. **Backup prévio:**
-   - Antes da primeira carga real de edital ou questões, gere um backup físico íntegro (`Configurações` → `Backup`).
+   - Antes da primeira carga real de edital ou questões, gere um backup físico íntegro (`Configurações` → `Dados & Backup` → informe o token administrativo local → `Carregar dados administrativos` → `📦 Criar Backup Consistente Agora`).
 
 ---
 

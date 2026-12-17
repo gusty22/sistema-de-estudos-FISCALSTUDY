@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { useModalA11y } from '../../utils/accessibility';
 import {
   CheckCircle2,
@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import type { ConcursoItem } from '../concursos/MeusConcursos';
 import { normalizeCurriculum } from './curriculumNormalizer';
+import { createOrRecoverContest } from '../../utils/contestCreation';
+import type { ContestCreationOperation } from '../../utils/contestCreation';
 import './AssistenteObjetivoWizard.css';
 
 // ============================================================================
@@ -220,7 +222,6 @@ export default function AssistenteObjetivoWizard({
   // Loading de submissão
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [createdConcursoCache, setCreatedConcursoCache] = useState<ConcursoItem | null>(null);
 
 
   // Helpers de Árvore Curricular
@@ -288,6 +289,7 @@ export default function AssistenteObjetivoWizard({
   };
 
   // Submissão Final do Planejamento
+  const creationOperationRef = useRef<ContestCreationOperation['current']>(null);
   const handleFinalizePlan = async () => {
     setIsSubmitting(true);
     setSubmitError(null);
@@ -306,31 +308,7 @@ export default function AssistenteObjetivoWizard({
     };
 
     try {
-      let createdConcurso = createdConcursoCache;
-      if (!createdConcurso) {
-        const res = await fetch('/api/v1/concursos', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        if (!res.ok) {
-          let serverMsg = '';
-          try {
-            const errJson = await res.json();
-            serverMsg = errJson?.message || '';
-          } catch {
-            serverMsg = await res.text().catch(() => '');
-          }
-          if (res.status === 409) {
-            throw new Error(serverMsg || 'Conflito (HTTP 409): já existe um objetivo cadastrado com este identificador ou nome.');
-          }
-          throw new Error(serverMsg || `Falha ao cadastrar o objetivo no servidor (HTTP ${res.status}).`);
-        }
-
-        createdConcurso = (await res.json()) as ConcursoItem;
-        setCreatedConcursoCache(createdConcurso);
-      }
+      const createdConcurso = await createOrRecoverContest(payload, creationOperationRef, { curriculumTree, routineDays });
 
       // Persistir estrutura curricular importada/editada no backend
       if (curriculumTree.length > 0) {
@@ -435,7 +413,7 @@ export default function AssistenteObjetivoWizard({
         throw new Error(`Objetivo e edital salvos, mas falhou ao salvar a rotina (${routineRes.status})${errText ? ': ' + errText : '.'}`);
       }
 
-      setCreatedConcursoCache(null);
+      creationOperationRef.current = null;
       setIsSubmitting(false);
       setSubmitError(null);
       setCurrentStepIndex(0);
@@ -597,7 +575,7 @@ export default function AssistenteObjetivoWizard({
       );
       if (!confirmed) return;
     }
-    setCreatedConcursoCache(null);
+    creationOperationRef.current = null;
     setSubmitError(null);
     setIsSubmitting(false);
     setCurrentStepIndex(0);
