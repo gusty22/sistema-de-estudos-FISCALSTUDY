@@ -199,7 +199,11 @@ public class SystemSettingsService {
         ensureBackupDir();
         String suffix = label == null ? "" : label.replaceAll("[^a-zA-Z0-9_]", "");
         String filename = "fiscalstudy_backup_" + java.time.Instant.now().toEpochMilli() + "_" + UUID.randomUUID().toString().substring(0,8) + "_" + suffix + ".db";
-        Path destination = databasePaths.backupDirectory().resolve(filename);
+        Path backupDir = databasePaths.backupDirectory().toAbsolutePath().normalize();
+        Path destination = backupDir.resolve(filename).normalize();
+        if (!destination.startsWith(backupDir)) {
+            throw new IllegalArgumentException("Destino de backup inválido.");
+        }
         try {
             jdbcTemplate.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
                 org.sqlite.SQLiteConnection sqlite = connection.unwrap(org.sqlite.SQLiteConnection.class);
@@ -211,7 +215,11 @@ public class SystemSettingsService {
             appendBackupEvent("BACKUP_CREATED", filename, Map.of("filename", filename, "sizeBytes", Files.size(destination)));
             return Map.of("success", true, "filename", filename, "path", destination.toString(), "sizeBytes", Files.size(destination), "message", "Backup SQLite consistente criado e verificado.");
         } catch (Exception e) {
-            try { Files.deleteIfExists(destination); } catch (IOException ignored) { }
+            try {
+                if (destination.startsWith(backupDir)) {
+                    Files.deleteIfExists(destination);
+                }
+            } catch (IOException ignored) { }
             throw new IllegalStateException("Backup não concluído; não use o arquivo parcial", e);
         }
     }
