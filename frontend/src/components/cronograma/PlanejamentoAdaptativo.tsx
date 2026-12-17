@@ -101,10 +101,12 @@ export default function PlanejamentoAdaptativo({
             setQueue([]);
           }
         } else {
+          setPlanData(null);
           setQueue([]);
         }
       })
       .catch(() => {
+        setPlanData(null);
         setQueue([]);
       });
   };
@@ -181,7 +183,11 @@ export default function PlanejamentoAdaptativo({
   );
 
   const isOverloaded = totalTime > disponibilidadeMinutos;
-  const isComplete = queue.length === 0;
+  const plannerStatus = planData?.telemetriaCognitiva?.statusPlanejador ?? planData?.statusPlanejador;
+  const noTopicsInEdital = plannerStatus === 'SEM_TOPICOS_EDITAL';
+  const noConcursoSelected = plannerStatus === 'SELECIONE_CONCURSO';
+  const planUnavailable = !planData;
+  const isComplete = queue.length === 0 && !noTopicsInEdital && !noConcursoSelected && !planUnavailable;
 
   // Render do Modal de Consequência Cognitiva
   const renderPostponeModal = () => {
@@ -335,7 +341,9 @@ export default function PlanejamentoAdaptativo({
             <div>
               <div className="planning-metric-value">{reviewCount}</div>
               <div className="planning-metric-subtext">
-                {reviewCount === 0 ? 'Retenção dentro da margem' : 'Para estabilizar memória'}
+                {reviewCount === 0
+                  ? (isComplete || queue.length > 0 ? 'Sem revisões urgentes hoje' : 'Aguardando geração do plano')
+                  : 'Para estabilizar memória'}
               </div>
             </div>
           </div>
@@ -358,6 +366,12 @@ export default function PlanejamentoAdaptativo({
               <div className="planning-metric-value" style={{ fontSize: '1.15rem' }}>
                 {isRecalculating
                   ? 'Otimizando rota...'
+                  : planUnavailable
+                  ? 'Plano indisponível'
+                  : noConcursoSelected
+                  ? 'Selecione um objetivo'
+                  : noTopicsInEdital
+                  ? 'Edital sem tópicos'
                   : isOverloaded
                   ? 'Sobrecarga de tempo'
                   : isComplete
@@ -367,6 +381,12 @@ export default function PlanejamentoAdaptativo({
               <div className="planning-metric-subtext">
                 {isRecalculating
                   ? 'Recalculando prioridades...'
+                  : planUnavailable
+                  ? 'Não foi possível carregar o plano do servidor.'
+                  : noConcursoSelected
+                  ? 'Selecione ou crie um objetivo ativo para gerar a fila.'
+                  : noTopicsInEdital
+                  ? (planData?.telemetriaCognitiva?.statusMensagem || planData?.statusMensagem || 'Importe ou revise o edital antes de gerar o plano.')
                   : isOverloaded
                   ? `Excede em ${totalTime - disponibilidadeMinutos} min o limite de hoje (${disponibilidadeMinutos} min)`
                   : isComplete
@@ -518,10 +538,22 @@ export default function PlanejamentoAdaptativo({
                   <CheckCircle2 className="w-7 h-7" />
                 </div>
                 <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 0.25rem 0' }}>
-                  Fila do Dia Concluída
+                  {planUnavailable
+                    ? 'Plano Indisponível'
+                    : noConcursoSelected
+                    ? 'Nenhum Objetivo Selecionado'
+                    : noTopicsInEdital
+                    ? 'Edital sem Tópicos Cadastrados'
+                    : 'Fila do Dia Concluída'}
                 </h3>
                 <p style={{ fontSize: '0.8rem', color: 'var(--calm-text-muted)', margin: 0 }}>
-                  Não há mais atividades pendentes para este bloco de estudo.
+                  {planUnavailable
+                    ? 'Não foi possível obter a fila de atividades do servidor.'
+                    : noConcursoSelected
+                    ? 'Selecione um concurso/objetivo na barra lateral para montar a fila.'
+                    : noTopicsInEdital
+                    ? (planData?.telemetriaCognitiva?.statusMensagem || 'Importe ou revise a estrutura curricular antes de gerar o planejamento.')
+                    : 'Não há mais atividades pendentes para este bloco de estudo.'}
                 </p>
               </div>
             )}
@@ -562,7 +594,9 @@ export default function PlanejamentoAdaptativo({
                             ? `${reviewCount} ${
                                 reviewCount === 1 ? 'revisão foi injetada' : 'revisões foram injetadas'
                               } no topo porque o algoritmo detectou pendência real de repetição espaçada ou risco de esquecimento.`
-                            : 'Nenhuma revisão emergencial injetada hoje. A retenção estimada das disciplinas está dentro da margem de segurança (≥ 75%) e a repetição espaçada está em dia.'}
+                            : queue.length > 0
+                            ? 'Nenhuma revisão emergencial pendente na fila atual.'
+                            : 'Sem dados suficientes de revisão ou edital para calcular decaimento.'}
                         </span>
                       </li>
                       <li className="planning-criterion-item">

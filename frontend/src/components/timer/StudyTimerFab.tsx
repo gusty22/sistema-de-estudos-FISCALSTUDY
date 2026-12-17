@@ -9,11 +9,46 @@ interface StudyTimerFabProps {
   onSessionSaved?: () => void;
 }
 
+const FAB_TIMER_KEY = 'fiscalstudy_fab_timer_state';
+
 export const StudyTimerFab: React.FC<StudyTimerFabProps> = ({ activeConcurso, onSessionSaved }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [mode, setMode] = useState<'CRONOMETRO' | 'POMODORO'>('CRONOMETRO');
-  const [isRunning, setIsRunning] = useState(false);
-  const [seconds, setSeconds] = useState(0);
+  const [mode, setMode] = useState<'CRONOMETRO' | 'POMODORO'>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FAB_TIMER_KEY) || 'null');
+      if (saved?.mode === 'POMODORO' || saved?.mode === 'CRONOMETRO') return saved.mode;
+    } catch { /* ignore */ }
+    return 'CRONOMETRO';
+  });
+  const [isRunning, setIsRunning] = useState<boolean>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FAB_TIMER_KEY) || 'null');
+      return Boolean(saved?.isRunning);
+    } catch { /* ignore */ }
+    return false;
+  });
+  const [seconds, setSeconds] = useState<number>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FAB_TIMER_KEY) || 'null');
+      if (saved && typeof saved.seconds === 'number') {
+        const extra = saved.isRunning && typeof saved.savedAt === 'number'
+          ? Math.max(0, Math.floor((Date.now() - saved.savedAt) / 1000))
+          : 0;
+        return saved.mode === 'POMODORO' ? Math.max(0, saved.seconds - extra) : saved.seconds + extra;
+      }
+    } catch { /* ignore */ }
+    return 0;
+  });
+
+  useEffect(() => {
+    try {
+      if (!isRunning && seconds === 0) {
+        localStorage.removeItem(FAB_TIMER_KEY);
+      } else {
+        localStorage.setItem(FAB_TIMER_KEY, JSON.stringify({ mode, isRunning, seconds, savedAt: Date.now() }));
+      }
+    } catch { /* ignore */ }
+  }, [mode, isRunning, seconds]);
 
   // Identidade de sessão estável para idempotência e recuperação (sessionStorage)
   const [sessionId, setSessionId] = useState<string>(() => {

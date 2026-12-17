@@ -91,17 +91,19 @@ export const STEPS_BY_TYPE: Record<ActivityType, SessionStep[]> = {
 
 const DEFAULT_SESSION: SessionData = {
   id: 'sess_001',
-  discipline: 'Direito Tributário',
-  topic: 'Crédito Tributário',
+  discipline: '',
+  topic: 'Estudo Geral',
   objective:
-    'Diferenciar suspensão e extinção do crédito tributário com base nas hipóteses do CTN.',
+    'Consolidar o conteúdo selecionado e registrar evidências reais de estudo.',
   material: {
-    title: 'Manual de Direito Tributário — Cap. 5',
-    pages: 'Págs. 142 a 148',
-    type: 'PDF Vinculado'
+    title: 'Nenhum material vinculado',
+    pages: '—',
+    type: 'Estudo Livre'
   },
   steps: STEPS_BY_TYPE.ESTUDO_ORIENTADO
 };
+
+const FOCUS_STORAGE_KEY = 'fiscalstudy_active_focus_session';
 
 interface SessaoEstudoAtivaProps {
   activeConcurso?: ConcursoItem | null;
@@ -156,7 +158,7 @@ export default function SessaoEstudoAtiva({
   const [showDiscardConfirm, setShowDiscardConfirm] = useState<boolean>(false);
   const [storageWarningNotice, setStorageWarningNotice] = useState<string | null>(null);
 
-  const effectiveDiscipline = initialDiscipline || sessionStorage.getItem('fiscalstudy_session_discipline') || activeConcurso?.nome || DEFAULT_SESSION.discipline;
+  const effectiveDiscipline = initialDiscipline || sessionStorage.getItem('fiscalstudy_session_discipline') || DEFAULT_SESSION.discipline;
   const effectiveTopic = initialTopic || sessionStorage.getItem('fiscalstudy_session_topic') || DEFAULT_SESSION.topic;
   const effectiveObjective = initialObjective || sessionStorage.getItem('fiscalstudy_session_objective') || DEFAULT_SESSION.objective;
 
@@ -168,11 +170,57 @@ export default function SessaoEstudoAtiva({
     steps: STEPS_BY_TYPE[activityType] || DEFAULT_SESSION.steps
   };
 
-  // 3. Cronômetro e Etapas
-  const [timerStatus, setTimerStatus] = useState<'running' | 'paused' | 'finished'>('running');
-  const [secondsElapsed, setSecondsElapsed] = useState(0);
-  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  // 3. Cronômetro e Etapas (com persistência local para retomada após reload)
+  const [timerStatus, setTimerStatus] = useState<'running' | 'paused' | 'finished'>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FOCUS_STORAGE_KEY) || 'null');
+      if (saved && saved.sessionId === sessionId && (saved.timerStatus === 'running' || saved.timerStatus === 'paused')) {
+        return saved.timerStatus;
+      }
+    } catch { /* ignore */ }
+    return 'running';
+  });
+  const [secondsElapsed, setSecondsElapsed] = useState<number>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FOCUS_STORAGE_KEY) || 'null');
+      if (saved && saved.sessionId === sessionId && typeof saved.secondsElapsed === 'number') {
+        const extra = saved.timerStatus === 'running' && typeof saved.savedAt === 'number'
+          ? Math.max(0, Math.floor((Date.now() - saved.savedAt) / 1000))
+          : 0;
+        return saved.secondsElapsed + extra;
+      }
+    } catch { /* ignore */ }
+    return 0;
+  });
+  const [currentStepIndex, setCurrentStepIndex] = useState<number>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FOCUS_STORAGE_KEY) || 'null');
+      if (saved && saved.sessionId === sessionId && typeof saved.currentStepIndex === 'number') {
+        return saved.currentStepIndex;
+      }
+    } catch { /* ignore */ }
+    return 0;
+  });
   const [interruptionCount, setInterruptionCount] = useState(0);
+
+  useEffect(() => {
+    try {
+      if (timerStatus === 'finished') {
+        localStorage.removeItem(FOCUS_STORAGE_KEY);
+      } else {
+        localStorage.setItem(
+          FOCUS_STORAGE_KEY,
+          JSON.stringify({
+            sessionId,
+            timerStatus,
+            secondsElapsed,
+            currentStepIndex,
+            savedAt: Date.now()
+          })
+        );
+      }
+    } catch { /* ignore */ }
+  }, [sessionId, timerStatus, secondsElapsed, currentStepIndex]);
 
   // Estados de Encerramento (T14)
   const [completionStatus, setCompletionStatus] = useState<'SIM' | 'PARCIAL' | 'NAO'>('SIM');
@@ -1069,7 +1117,7 @@ export default function SessaoEstudoAtiva({
                               type="button"
                               onClick={() => {
                                 if (onOpenQuestions) {
-                                  onOpenQuestions(session.discipline, session.topic);
+                                  onOpenQuestions(session.discipline, session.discipline ? session.topic : '');
                                 } else {
                                   handleOpenEmbeddedQuestions();
                                 }
@@ -1126,7 +1174,7 @@ export default function SessaoEstudoAtiva({
             {onOpenQuestions && (
               <button
                 type="button"
-                onClick={() => onOpenQuestions(session.discipline, session.topic)}
+                onClick={() => onOpenQuestions(session.discipline, session.discipline ? session.topic : '')}
                 className="session-icon-btn"
                 title="Abrir Questão Associada ao Tópico"
               >
