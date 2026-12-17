@@ -1613,7 +1613,29 @@ const QuestionViewer: React.FC<QuestionViewerProps> = ({ activeConcurso, onBackT
               </button>
             </div>
           ) : (
-            <p>Carregando resumo analítico...</p>
+            <div className="summary-metrics">
+              <p className="text-sm text-stone-400">
+                Nenhum dado respondido registrado nesta sessão.
+              </p>
+              <button
+                className="btn"
+                style={{ marginTop: '1.5rem', width: '100%' }}
+                onClick={() => {
+                  const newId = generateNewSessionId();
+                  setSessionId(newId);
+                  setSessionEnded(false);
+                  setSessionStarted(false);
+                  setQuestion(null);
+                  setSummary(null);
+                  setSessionHistory([]);
+                  setAnsweredMap({});
+                  setSessionQuestions([]);
+                  setCurrentQuestionIndex(0);
+                }}
+              >
+                🔄 Configurar Nova Sessão
+              </button>
+            </div>
           )}
         </div>
       </div>
