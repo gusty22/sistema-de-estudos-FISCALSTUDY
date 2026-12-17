@@ -66,7 +66,7 @@ public class ConcursoControllerTest {
     @Test
     public void testCreateConcursoReturns200() throws Exception {
         Concurso c = new Concurso("iss-sefaz-mg", "SEFAZ-MG 2024", "SEFAZ MG", "FGV", 2024, "Auditor Fiscal", "101", "ACTIVE", "Novo");
-        when(concursoRepository.save(any())).thenReturn(c);
+        when(concursoRepository.create(any())).thenReturn(c);
 
         mockMvc.perform(post("/api/v1/concursos")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -85,7 +85,7 @@ public class ConcursoControllerTest {
         c.setDataProvaTipo("PREVISTA");
         c.setDatasImportantesJson("[{\"tipo\":\"PREVISAO_EDITAL\",\"data\":\"2024-08-01\",\"tipoData\":\"PREVISTA\"}]");
         c.setDisponibilidadeJson("{\"horasDiarias\":4,\"diasSemana\":[\"SEG\",\"TER\",\"QUA\",\"QUI\",\"SEX\"]}");
-        when(concursoRepository.save(any())).thenReturn(c);
+        when(concursoRepository.create(any())).thenReturn(c);
 
         mockMvc.perform(post("/api/v1/concursos")
                 .contentType(MediaType.APPLICATION_JSON)

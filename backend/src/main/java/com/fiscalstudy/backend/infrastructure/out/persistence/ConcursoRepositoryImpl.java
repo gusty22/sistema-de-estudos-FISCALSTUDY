@@ -93,6 +93,15 @@ public class ConcursoRepositoryImpl implements ConcursoRepository {
 
     @Override
     public Concurso save(Concurso c) {
+        return persist(c, false);
+    }
+
+    @Override
+    public Concurso create(Concurso c) {
+        return persist(c, true);
+    }
+
+    private Concurso persist(Concurso c, boolean createOnly) {
         String now = Instant.now().toString();
         if (c.getCreatedAt() == null) {
             c.setCreatedAt(now);
@@ -102,7 +111,9 @@ public class ConcursoRepositoryImpl implements ConcursoRepository {
         String sql = "INSERT INTO concursos (id, nome, orgao, banca, ano, cargo, cargo_codigo, status, descricao, " +
                 "situacao, localidade, escolaridade, vagas, salario, link_edital, data_prova, data_prova_tipo, " +
                 "datas_importantes_json, disponibilidade_json, created_at, updated_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ";
+        if (createOnly) sql += "ON CONFLICT(id) DO NOTHING";
+        else sql +=
                 "ON CONFLICT(id) DO UPDATE SET nome=excluded.nome, orgao=excluded.orgao, banca=excluded.banca, " +
                 "ano=excluded.ano, cargo=excluded.cargo, cargo_codigo=excluded.cargo_codigo, status=excluded.status, " +
                 "descricao=excluded.descricao, situacao=excluded.situacao, localidade=excluded.localidade, " +
@@ -111,7 +122,7 @@ public class ConcursoRepositoryImpl implements ConcursoRepository {
                 "datas_importantes_json=excluded.datas_importantes_json, disponibilidade_json=excluded.disponibilidade_json, " +
                 "updated_at=excluded.updated_at";
 
-        jdbcTemplate.update(sql,
+        int affected = jdbcTemplate.update(sql,
                 c.getId(),
                 c.getNome(),
                 c.getOrgao(),
@@ -134,6 +145,9 @@ public class ConcursoRepositoryImpl implements ConcursoRepository {
                 c.getCreatedAt(),
                 c.getUpdatedAt()
         );
+        if (createOnly && affected == 0) {
+            throw new com.fiscalstudy.backend.domain.ConcursoAlreadyExistsException();
+        }
         return c;
     }
 

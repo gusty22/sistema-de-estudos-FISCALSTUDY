@@ -15,6 +15,18 @@ import java.util.UUID;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(com.fiscalstudy.backend.domain.TopicScopeConflictException.class)
+    public ResponseEntity<ApiErrorResponseDTO> handleTopicScopeConflict(com.fiscalstudy.backend.domain.TopicScopeConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiErrorResponseDTO(
+                "TOPIC_SCOPE_CONFLICT", ex.getMessage(), UUID.randomUUID().toString()));
+    }
+
+    @ExceptionHandler(com.fiscalstudy.backend.domain.ConcursoAlreadyExistsException.class)
+    public ResponseEntity<ApiErrorResponseDTO> handleConcursoConflict(com.fiscalstudy.backend.domain.ConcursoAlreadyExistsException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiErrorResponseDTO(
+                "CONCURSO_ALREADY_EXISTS", ex.getMessage(), UUID.randomUUID().toString()));
+    }
+
     private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

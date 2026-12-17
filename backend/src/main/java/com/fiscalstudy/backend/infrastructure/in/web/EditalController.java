@@ -78,6 +78,7 @@ public class EditalController {
         List<Edital> editais = editalRepository.findEditaisByConcurso(concursoId);
         List<EditalTopico> topicos;
         if (editalId != null && !editalId.isBlank()) {
+            requireEdital(concursoId, editalId);
             topicos = editalRepository.findTopicosByEditalId(editalId);
         } else {
             topicos = editalRepository.findTopicosByConcurso(concursoId);
@@ -99,6 +100,7 @@ public class EditalController {
             @PathVariable String editalId,
             @RequestBody Edital update) {
         return editalRepository.findEditalById(editalId)
+                .filter(existing -> concursoId.equals(existing.getConcursoId()))
                 .map(existing -> {
                     if (update.getTitulo() != null && !update.getTitulo().isBlank()) existing.setTitulo(update.getTitulo().trim());
                     if (update.getVersao() != null && !update.getVersao().isBlank()) existing.setVersao(update.getVersao().trim());
@@ -111,9 +113,11 @@ public class EditalController {
     }
 
     @DeleteMapping("/{editalId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> deleteEdital(
             @PathVariable String concursoId,
             @PathVariable String editalId) {
+        requireEdital(concursoId, editalId);
         editalRepository.deleteTopicosByEditalId(editalId);
         editalRepository.deleteEdital(editalId);
         return ResponseEntity.noContent().build();
@@ -143,11 +147,17 @@ public class EditalController {
 
         if (topico.getId() == null || topico.getId().isBlank()) {
             topico.setId(UUID.randomUUID().toString());
+        } else {
+            editalRepository.findTopicoById(topico.getId()).ifPresent(existing -> {
+                if (!concursoId.equals(existing.getConcursoId())) notFound();
+            });
         }
         topico.setConcursoId(concursoId);
         if (topico.getEditalId() == null || topico.getEditalId().isBlank()) {
             List<Edital> editais = editalRepository.findEditaisByConcurso(concursoId);
             topico.setEditalId(editais.isEmpty() ? "edital-" + concursoId : editais.get(0).getId());
+        } else {
+            requireEdital(concursoId, topico.getEditalId());
         }
 
         EditalTopico saved = editalRepository.saveTopico(topico);
@@ -160,6 +170,7 @@ public class EditalController {
             @PathVariable String topicId,
             @RequestBody EditalTopico update) {
         return editalRepository.findTopicoById(topicId)
+                .filter(existing -> concursoId.equals(existing.getConcursoId()))
                 .map(existing -> {
                     if (update.getDisciplina() != null) existing.setDisciplina(update.getDisciplina());
                     if (update.getAssunto() != null) existing.setAssunto(update.getAssunto());
@@ -180,16 +191,34 @@ public class EditalController {
 
     @DeleteMapping("/topics/{topicId}")
     public ResponseEntity<Void> deleteTopico(@PathVariable String concursoId, @PathVariable String topicId) {
+        requireTopico(concursoId, topicId);
         editalRepository.deleteTopico(topicId);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/topics/{topicId}/confirm")
     public ResponseEntity<EditalTopico> confirmTopico(@PathVariable String concursoId, @PathVariable String topicId) {
+        requireTopico(concursoId, topicId);
         editalRepository.confirmTopico(topicId);
         return editalRepository.findTopicoById(topicId)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    private void requireEdital(String concursoId, String editalId) {
+        editalRepository.findEditalById(editalId)
+                .filter(edital -> concursoId.equals(edital.getConcursoId()))
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+    }
+
+    private void requireTopico(String concursoId, String topicId) {
+        editalRepository.findTopicoById(topicId)
+                .filter(topico -> concursoId.equals(topico.getConcursoId()))
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+    }
+
+    private static void notFound() {
+        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
     }
 
     @PostMapping("/upload")

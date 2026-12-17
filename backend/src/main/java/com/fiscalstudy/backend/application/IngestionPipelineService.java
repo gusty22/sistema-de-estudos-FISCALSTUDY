@@ -32,6 +32,8 @@ public class IngestionPipelineService {
     private final EditalRepository editalRepository;
     private final ObjectMapper objectMapper;
     private final Path stagingRoot;
+    private final Path projectRoot;
+    private final String pythonExecutable;
 
     // Sessões ativas em memória com persistência local em stagingRoot
     private final Map<String, StagingSessionDTO> sessions = new ConcurrentHashMap<>();
@@ -42,12 +44,26 @@ public class IngestionPipelineService {
         this(jdbcTemplate, null);
     }
 
-    @Autowired
     public IngestionPipelineService(JdbcTemplate jdbcTemplate, @Autowired(required = false) EditalRepository editalRepository) {
+        this(jdbcTemplate, editalRepository, Paths.get("..").toAbsolutePath().normalize(),
+                Paths.get("target", "staging_pipeline").toAbsolutePath().normalize(), "python");
+    }
+
+    @Autowired
+    public IngestionPipelineService(JdbcTemplate jdbcTemplate, EditalRepository editalRepository,
+            com.fiscalstudy.backend.infrastructure.config.DatabasePaths paths,
+            @org.springframework.beans.factory.annotation.Value("${fiscalstudy.python-executable:python}") String pythonExecutable) {
+        this(jdbcTemplate, editalRepository, paths.projectRoot(), paths.dataDirectory().resolve("staging_pipeline"), pythonExecutable);
+    }
+
+    private IngestionPipelineService(JdbcTemplate jdbcTemplate, EditalRepository editalRepository,
+            Path projectRoot, Path stagingRoot, String pythonExecutable) {
         this.jdbcTemplate = jdbcTemplate;
         this.editalRepository = editalRepository;
         this.objectMapper = new ObjectMapper();
-        this.stagingRoot = Paths.get("target", "staging_pipeline").toAbsolutePath().normalize();
+        this.projectRoot = projectRoot.toAbsolutePath().normalize();
+        this.stagingRoot = stagingRoot.toAbsolutePath().normalize();
+        this.pythonExecutable = pythonExecutable == null || pythonExecutable.isBlank() ? "python" : pythonExecutable;
         try {
             Files.createDirectories(this.stagingRoot);
         } catch (IOException e) {
@@ -257,13 +273,7 @@ public class IngestionPipelineService {
 
             logger.info("Executing pipeline command in background: {}", String.join(" ", command));
 
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.directory(ingestionDir);
-            pb.redirectErrorStream(true);
-            pb.environment().put("PYTHONIOENCODING", "utf-8");
-            pb.environment().put("PYTHONUTF8", "1");
-
-            process = pb.start();
+            process = startExtraction(command, ingestionDir);
             runningProcesses.put(sessionId, process);
 
             boolean finished = process.waitFor(180, java.util.concurrent.TimeUnit.SECONDS);
@@ -305,14 +315,11 @@ public class IngestionPipelineService {
             Map<String, Object> summary = (Map<String, Object>) pipelineResult.get("summary");
             session.setSummary(summary);
 
-            String cargoCodigoFinal = cargoCodigo;
             String concursoId = (session.getMetadata() != null && session.getMetadata().containsKey("concurso_id"))
                     ? String.valueOf(session.getMetadata().get("concurso_id"))
-                    : ("503".equals(cargoCodigoFinal) ? "ibgp-araguari-2023-auditor" : "ibgp-araguari-2023-tecnico");
-            List<EditalTopico> topicos = (editalRepository != null) ? editalRepository.findTopicosByConcurso(concursoId) : Collections.emptyList();
-            if (topicos.isEmpty() && editalRepository != null) {
-                topicos = editalRepository.findTopicosByConcurso("ibgp-araguari-2023-auditor");
-            }
+                    : null;
+            List<EditalTopico> topicos = editalRepository != null && concursoId != null && !concursoId.isBlank()
+                    ? editalRepository.findTopicosByConcurso(concursoId) : Collections.emptyList();
 
             List<Map<String, Object>> rawQuestions = (List<Map<String, Object>>) pipelineResult.get("questions");
             List<StagingQuestionDTO> dtoList = new ArrayList<>();
@@ -768,12 +775,20 @@ public class IngestionPipelineService {
         }
     }
 
+    Process startExtraction(List<String> command, File ingestionDir) throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.directory(ingestionDir);
+        builder.redirectErrorStream(true);
+        builder.environment().put("PYTHONIOENCODING", "utf-8");
+        builder.environment().put("PYTHONUTF8", "1");
+        return builder.start();
+    }
+
     private String findPythonExecutable() {
+        if (!"python".equals(pythonExecutable)) return pythonExecutable;
         List<Path> candidates = Arrays.asList(
-                Paths.get("ingestion", "venv", "Scripts", "python.exe"),
-                Paths.get("..", "ingestion", "venv", "Scripts", "python.exe"),
-                Paths.get("ingestion", "venv", "bin", "python"),
-                Paths.get("..", "ingestion", "venv", "bin", "python")
+                projectRoot.resolve("ingestion/venv/Scripts/python.exe"),
+                projectRoot.resolve("ingestion/venv/bin/python")
         );
         for (Path p : candidates) {
             Path abs = p.toAbsolutePath().normalize();
@@ -785,10 +800,6 @@ public class IngestionPipelineService {
     }
 
     private File findIngestionDir() {
-        Path candidate1 = Paths.get("ingestion").toAbsolutePath().normalize();
-        if (Files.exists(candidate1)) return candidate1.toFile();
-        Path candidate2 = Paths.get("..", "ingestion").toAbsolutePath().normalize();
-        if (Files.exists(candidate2)) return candidate2.toFile();
-        return new File(".");
+        return projectRoot.resolve("ingestion").toFile();
     }
 }

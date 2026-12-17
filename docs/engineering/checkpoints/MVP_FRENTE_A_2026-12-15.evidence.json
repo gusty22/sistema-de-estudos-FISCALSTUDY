@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-15",
+  "base": "bc2908c2122a7fba953a270f7b7a135bbd4675ed",
+  "issue": 104,
+  "parent_issue": 103,
+  "pr": 109,
+  "synthetic_only": true,
+  "backend": {
+    "tests": 459,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "exit": 0,
+    "artifact": "TEMP/fiscalstudy-validation-_nl3ndl6/backend",
+    "log_sha256": "9b6565e841afc73769fb78d843c8b5ef81511c3ae9559bce20543ac72c2ce6b8"
+  },
+  "r": {
+    "passed": 1151,
+    "failed": 0,
+    "exit": 0,
+    "artifact": "TEMP/fiscalstudy-r-gate-fpimajcu",
+    "log_sha256": "3ad77ecd24f2b4d9ac82908733bc019d18b48223397208da256f38600ec86b05"
+  },
+  "frontend": {
+    "tests_passed": 118,
+    "typecheck_exit": 0,
+    "bundle_exit": 0,
+    "lint_exit": 0,
+    "preexisting_lint_warnings": true,
+    "proxy_tests_passed": 2
+  },
+  "python_ingestion": {
+    "passed": 11,
+    "exit": 0,
+    "runtime": "3.13.7"
+  },
+  "environment_canaries": {
+    "passed": 3,
+    "exit": 0
+  },
+  "http": {
+    "exit": 0,
+    "real_loopback_api": true,
+    "synthetic_pdf": true,
+    "classification_and_error_history": true,
+    "retry_and_conflict": true,
+    "backup_and_restore": true,
+    "restart_persistence": true
+  },
+  "source_sha256": {
+    "backend/src/main/java/com/fiscalstudy/backend/application/EditalImportService.java": "9a55ea6655a1f49e9c5639df1e1c77047cf6d6e144be4ff93f517f5eece904cb",
+    "backend/src/main/java/com/fiscalstudy/backend/application/IngestionPipelineService.java": "e14b5cebd5c220794ef99ceca083fa2d6f04b668092949148a049f01f45b46e8",
+    "backend/src/main/java/com/fiscalstudy/backend/application/StudySessionService.java": "0f1b83323638628993d975c93d439ceb8c7193549846aa66bcbe37226fc5d68b",
+    "backend/src/main/java/com/fiscalstudy/backend/domain/ConcursoAlreadyExistsException.java": "ee41631255eb84538a2ed8997d1c409d88dfe895f52b0d79f0173c0513be15e1",
+    "backend/src/main/java/com/fiscalstudy/backend/domain/ConcursoRepository.java": "a6b0dfe72470324c43a27dfcdd0d4a85bdf35860678227c23c370f60cd307bd8",
+    "backend/src/main/java/com/fiscalstudy/backend/domain/TopicScopeConflictException.java": "42a5b308653b22c1f0bb94cafb4c98005ad5962b5e6ee70525b099afc2c50798",
+    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/ConcursoController.java": "fa32fb3b7b9ca7a7452681be5c32a17c4471288f79a25b6508205b4b5b17199e",
+    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/EditalController.java": "03942d3b28835f85c254ab3ae96c9628f9b0a434f74942c81c6b8c071d81cada",
+    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/in/web/GlobalExceptionHandler.java": "c7d79b6e7140da31855993cd5079a4c09591f819ff4ed2b8efaff3c881f77015",
+    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/out/persistence/ConcursoRepositoryImpl.java": "c0118af19e1b266d67fb11418e850b1b50e5d956d1a551ccf2b40444ad6f7f03",
+    "backend/src/main/java/com/fiscalstudy/backend/infrastructure/out/persistence/EditalRepositoryImpl.java": "3d26b5d3544409a4a39530ce9436a3635359eaa05d7522af7a98068feee2fa14",
+    "backend/src/test/java/com/fiscalstudy/backend/application/IngestionEnvironmentIntegrationTest.java": "09b21799b42a07e1038b434791ed8edaafe650410ab2a795b2ee1ccaad6830b6",
+    "backend/src/test/java/com/fiscalstudy/backend/application/IngestionPipelineServiceTest.java": "78e8df65dbda075979969eb08d888888b527cda1f11b4919bed53045810de619",
+    "backend/src/test/java/com/fiscalstudy/backend/infrastructure/in/web/ConcursoControllerTest.java": "f6bfa751ca3b975b967d6438bc36b2b06e6e8944517d85f9a09ceb68ba6d7267",
+    "backend/src/test/java/com/fiscalstudy/backend/infrastructure/in/web/ConcursoCreationIntegrityIntegrationTest.java": "2c99475bf7b7838116af3cd7d9a04d5863472e05e5561b7ec988c965e8edd78d",
+    "backend/src/test/java/com/fiscalstudy/backend/infrastructure/in/web/EditalContestScopeIntegrationTest.java": "5d0a277ea8a58bb26c96da38268c11d51cdbf7e9798d5255d30c6a12553a6de9",
+    "backend/src/test/java/com/fiscalstudy/backend/infrastructure/in/web/StudySessionTransactionIntegrationTest.java": "63bc051cc7329f08d330b4583f04068b93406cb3f634e08ac41b2fb077363336",
+    "scripts/homologate-isolated-http.py": "ccdec34da240b7a8449005d61b8bbd68decc17ea1488ae3670ce9fa7856f593d",
+    "scripts/start-isolated-frontend.mjs": "ead4270c8e9104b9e527fac1269ee71f691fd238847931a92546b86de8263e65",
+    "scripts/start-isolated.ps1": "9b98a841befc1c735c4b902b93f829b4bb5776b28493dc63a4035ad7dbb42106",
+    "scripts/test_isolated_environment.py": "de0673f16f53f26b0323b7a1eb210d06a9849ee00a80b89f21e2a61978159932",
+    "scripts/test_isolated_frontend.mjs": "9266c41d9fa1c6c1c6438c199306880b2ec581e7dffc6363585a46c742e270d9",
+    "scripts/validate-backend-temporary.py": "0a2e93ddf800895b25567f7a7bf578f8fe26463f47657fe600c3baf457e6dbd8",
+    "scripts/validate-r-temporary.py": "1ec01b94c82a2bd4cde2ed791acf8a12b67342c878b0aea5b7fe0bb2cfbd49bd"
+  },
+  "not_validated": [
+    "personal database/use",
+    "full browser journey assigned to Antigravity #107",
+    "normal startup writes inside OneDrive"
+  ],
+  "ci": "pending final publication"
+}

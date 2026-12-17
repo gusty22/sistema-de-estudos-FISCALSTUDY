@@ -166,4 +166,35 @@ public class IngestionPipelineServiceTest {
         service.classifyFromEdital(qSemMatch, List.of(t1, t2));
         assertNull(qSemMatch.getAssuntoSugerido(), "Sem match forte deve permanecer nulo/pendente");
     }
+
+    @Test
+    void emptyTargetCurriculumMustNotUseAnotherContestDuringParsing() throws Exception {
+        var repository = mock(com.fiscalstudy.backend.domain.EditalRepository.class);
+        var foreign = new com.fiscalstudy.backend.domain.EditalTopico("foreign", "foreign-edital", "ibgp-araguari-2023-auditor",
+                "Direito Tributário", "Imunidade Tributária", "Espécies Tributárias", 1.0, null, "Synthetic", 1, "Fixture", "EXPLICITA", false);
+        when(repository.findTopicosByConcurso("empty-target")).thenReturn(List.of());
+        when(repository.findTopicosByConcurso("ibgp-araguari-2023-auditor")).thenReturn(List.of(foreign));
+        var process = mock(Process.class);
+        when(process.waitFor(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(process.exitValue()).thenReturn(0);
+        var pipeline = new IngestionPipelineService(jdbcTemplate, repository) {
+            @Override Process startExtraction(List<String> command, java.io.File ingestionDir) { return process; }
+        };
+        var session = pipeline.createSession(Map.of("concurso_id", "empty-target"));
+        var directory = java.nio.file.Path.of("target", "staging_pipeline", session.getSessionId()).toAbsolutePath();
+        var output = directory.resolve("output");
+        var question = Map.of("id", "synthetic-q", "numero_original", 1,
+                "statement", "Com base na jurisprudência do STF sobre a imunidade tributária recíproca dos entes federados...",
+                "disciplina", "Direito Tributário", "options_formatted", List.of("A", "B"));
+        new com.fasterxml.jackson.databind.ObjectMapper().writeValue(output.resolve("pipeline_result.json").toFile(),
+                Map.of("summary", Map.of(), "questions", List.of(question)));
+        // Stub only the external extraction process; exercise the real parser and curriculum resolution.
+        var execute = IngestionPipelineService.class.getDeclaredMethod("doExecutePipeline", String.class,
+                java.io.File.class, java.io.File.class, String.class, java.nio.file.Path.class, java.nio.file.Path.class);
+        execute.setAccessible(true);
+        execute.invoke(pipeline, session.getSessionId(), directory.resolve("synthetic.pdf").toFile(), null, "503", directory, output);
+        assertEquals(1, pipeline.getSessionQuestions(session.getSessionId()).size());
+        assertNull(pipeline.getSessionQuestions(session.getSessionId()).get(0).getEditalTopicoId());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).findTopicosByConcurso("ibgp-araguari-2023-auditor");
+    }
 }

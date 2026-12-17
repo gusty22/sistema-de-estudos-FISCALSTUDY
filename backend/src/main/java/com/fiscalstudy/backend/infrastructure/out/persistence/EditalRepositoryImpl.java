@@ -61,12 +61,9 @@ public class EditalRepositoryImpl implements EditalRepository {
     @Override
     public List<Edital> findEditaisByConcurso(String concursoId) {
         if (concursoId != null && !concursoId.isBlank() && !"undefined".equalsIgnoreCase(concursoId) && !"null".equalsIgnoreCase(concursoId)) {
-            List<Edital> list = jdbcTemplate.query("SELECT * FROM editais WHERE concurso_id = ? ORDER BY created_at DESC", editalRowMapper, concursoId.trim());
-            if (!list.isEmpty()) {
-                return list;
-            }
+            return jdbcTemplate.query("SELECT * FROM editais WHERE concurso_id = ? ORDER BY created_at DESC", editalRowMapper, concursoId.trim());
         }
-        return jdbcTemplate.query("SELECT * FROM editais ORDER BY created_at DESC", editalRowMapper);
+        return List.of();
     }
 
     @Override
@@ -90,19 +87,13 @@ public class EditalRepositoryImpl implements EditalRepository {
     @Override
     public List<EditalTopico> findTopicosByConcurso(String concursoId) {
         if (concursoId != null && !concursoId.isBlank() && !"undefined".equalsIgnoreCase(concursoId) && !"null".equalsIgnoreCase(concursoId)) {
-            List<EditalTopico> list = jdbcTemplate.query(
+            return jdbcTemplate.query(
                     "SELECT * FROM edital_topicos WHERE concurso_id = ? ORDER BY CASE WHEN pagina_origem IS NOT NULL THEN pagina_origem ELSE 99999 END ASC, disciplina ASC, peso DESC, assunto ASC",
                     topicoRowMapper,
                     concursoId.trim()
             );
-            if (!list.isEmpty()) {
-                return list;
-            }
         }
-        return jdbcTemplate.query(
-                "SELECT * FROM edital_topicos ORDER BY CASE WHEN pagina_origem IS NOT NULL THEN pagina_origem ELSE 99999 END ASC, disciplina ASC, peso DESC, assunto ASC",
-                topicoRowMapper
-        );
+        return List.of();
     }
 
     @Override
@@ -121,9 +112,10 @@ public class EditalRepositoryImpl implements EditalRepository {
                 "ON CONFLICT(id) DO UPDATE SET disciplina=excluded.disciplina, assunto=excluded.assunto, subassunto=excluded.subassunto, " +
                 "peso=excluded.peso, questoes_previstas=excluded.questoes_previstas, doc_origem=excluded.doc_origem, " +
                 "pagina_origem=excluded.pagina_origem, trecho_origem=excluded.trecho_origem, " +
-                "tipo_classificacao=excluded.tipo_classificacao, confirmado_humano=excluded.confirmado_humano";
+                "tipo_classificacao=excluded.tipo_classificacao, confirmado_humano=excluded.confirmado_humano " +
+                "WHERE edital_topicos.concurso_id IS excluded.concurso_id AND edital_topicos.edital_id IS excluded.edital_id";
 
-        jdbcTemplate.update(sql,
+        int affected = jdbcTemplate.update(sql,
                 t.getId(),
                 t.getEditalId(),
                 t.getConcursoId(),
@@ -139,6 +131,7 @@ public class EditalRepositoryImpl implements EditalRepository {
                 t.isConfirmadoHumano() ? 1 : 0,
                 t.getCreatedAt()
         );
+        if (affected == 0) throw new com.fiscalstudy.backend.domain.TopicScopeConflictException();
         return t;
     }
 
