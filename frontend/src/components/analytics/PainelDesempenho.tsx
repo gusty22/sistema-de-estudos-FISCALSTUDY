@@ -52,9 +52,12 @@ export const PainelDesempenho: React.FC<PainelDesempenhoProps> = ({
     fetch(`/api/v1/analytics/dashboard?concursoId=${encodeURIComponent(activeConcurso?.id || '')}&period=${periodFilter}`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
-        if (data) setDashboardData(data);
+        setDashboardData(data);
       })
-      .catch(err => console.warn('Erro ao carregar dashboard de desempenho:', err))
+      .catch(err => {
+        console.warn('Erro ao carregar dashboard de desempenho:', err);
+        setDashboardData(null);
+      })
       .finally(() => setIsLoading(false));
   };
 
@@ -66,7 +69,8 @@ export const PainelDesempenho: React.FC<PainelDesempenhoProps> = ({
   const handleExportR = async () => {
     setExportStatus('Exportando CSV descritivo para R...');
     try {
-      const res = await fetch('/api/v1/analytics/export');
+      const concQuery = activeConcurso?.id ? `?concursoId=${encodeURIComponent(activeConcurso.id)}` : '';
+      const res = await fetch(`/api/v1/analytics/export${concQuery}`);
       if (!res.ok) throw new Error('Falha no download');
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);

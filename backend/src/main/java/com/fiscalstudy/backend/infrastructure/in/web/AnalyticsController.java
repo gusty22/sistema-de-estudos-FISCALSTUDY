@@ -138,10 +138,11 @@ public class AnalyticsController {
     @GetMapping(value = "/export", produces = "text/csv")
     public ResponseEntity<String> exportCsv(
             @RequestParam(required = false, defaultValue = "ALL") String origin,
-            @RequestParam(required = false) Long snapshotRowid) {
+            @RequestParam(required = false) Long snapshotRowid,
+            @RequestParam(required = false) String concursoId) {
         String csvData = snapshotRowid != null
-                ? analyticsProjectionService.exportCsv(origin, snapshotRowid)
-                : analyticsProjectionService.exportCsv(origin);
+                ? analyticsProjectionService.exportCsv(origin, snapshotRowid, concursoId)
+                : analyticsProjectionService.exportCsv(origin, Long.MAX_VALUE, concursoId);
         byte[] bytes = csvData.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         String sha256 = analyticsProjectionService.calculateSha256(bytes);
 

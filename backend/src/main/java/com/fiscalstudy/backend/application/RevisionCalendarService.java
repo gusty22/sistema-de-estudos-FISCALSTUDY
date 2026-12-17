@@ -15,10 +15,13 @@ import java.util.*;
 public class RevisionCalendarService {
 
     private static final Logger log = LoggerFactory.getLogger(RevisionCalendarService.class);
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
     private final JdbcTemplate jdbcTemplate;
     private final EventStoreRepository eventStoreRepository;
 
     private final java.time.Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LearningEvidenceService learningEvidenceService;
     public RevisionCalendarService(JdbcTemplate jdbc, EventStoreRepository events) {
         this(jdbc, events, java.time.Clock.system(java.time.ZoneId.of("America/Sao_Paulo")));
     }
@@ -28,7 +31,10 @@ public class RevisionCalendarService {
         this(jdbc, events, java.time.Clock.system(java.time.ZoneId.of(zone)));
     }
     RevisionCalendarService(JdbcTemplate jdbc, EventStoreRepository events, java.time.Clock clock) {
-        this.jdbcTemplate=jdbc; this.eventStoreRepository=events; this.clock=clock;
+        this(jdbc, events, clock, null);
+    }
+    RevisionCalendarService(JdbcTemplate jdbc, EventStoreRepository events, java.time.Clock clock, LearningEvidenceService learningEvidenceService) {
+        this.jdbcTemplate=jdbc; this.eventStoreRepository=events; this.clock=clock; this.learningEvidenceService=learningEvidenceService;
     }
 
     /**
@@ -397,6 +403,7 @@ public class RevisionCalendarService {
                 "UPDATE revision_calendar SET data_agendada = DATE(data_agendada, '+' || ? || ' days') WHERE id = ?",
                 dias, revisionId
         );
+
         if (updated > 0) {
             String payload = String.format(Locale.US,
                     "{\"revisionId\":\"%s\",\"diasAdiados\":%d,\"motivo\":\"%s\"}",
@@ -426,22 +433,49 @@ public class RevisionCalendarService {
         String tipoRevisao = "RECUPERACAO";
         String motivo = "Produzir evidência de recuperação ativa sem pistas preliminares.";
 
+        String concId = null;
+        String sourceQuestionId = null;
         if (revisionId != null && !revisionId.isBlank()) {
             List<Map<String, Object>> rev = jdbcTemplate.queryForList(
-                    "SELECT disciplina, topico, tipo_revisao, justificativa_pedagogica FROM revision_calendar WHERE id = ?",
+                    "SELECT concurso_id, disciplina, topico, tipo_revisao, justificativa_pedagogica, source_id FROM revision_calendar WHERE id = ?",
                     revisionId
             );
             if (!rev.isEmpty()) {
+                concId = (String) rev.get(0).get("concurso_id");
                 disc = (String) rev.get(0).get("disciplina");
                 top = (String) rev.get(0).get("topico");
                 tipoRevisao = (String) rev.get(0).get("tipo_revisao");
                 motivo = (String) rev.get(0).get("justificativa_pedagogica");
+                sourceQuestionId = (String) rev.get(0).get("source_id");
             }
         }
 
         if (disc == null || top == null) throw new IllegalArgumentException("Informe disciplina e tópico da revisão");
-        List<Map<String, Object>> questions = jdbcTemplate.queryForList(
-                "SELECT id, enunciado AS statement, justificativa AS commentary, texto_apoio AS support_text, banca AS board, ano AS year FROM study_questions WHERE disciplina = ? AND assunto = ? AND status = 'VALIDADA' ORDER BY id LIMIT 2", disc, top);
+        List<Map<String, Object>> questions;
+        if (concId != null && !concId.isBlank()) {
+            if (sourceQuestionId != null && !sourceQuestionId.isBlank()) {
+                questions = jdbcTemplate.queryForList(
+                        "SELECT q.id, q.enunciado AS statement, q.options_json, q.correct_option, q.justificativa AS commentary, q.texto_apoio AS support_text, q.banca AS board, q.ano AS year " +
+                        "FROM study_questions q " +
+                        "JOIN (" + QuestionClassificationService.CURRENT_LINKS + ") qc ON qc.question_id = q.id " +
+                        "JOIN edital_topicos et ON et.id = qc.topic_id " +
+                        "WHERE qc.status = 'CONFIRMED' AND et.concurso_id = ? AND q.status = 'VALIDADA' " +
+                        "AND LOWER(et.assunto) = LOWER(?) ORDER BY CASE WHEN q.id = ? THEN 1 ELSE 0 END, q.id LIMIT 2",
+                        concId, top, sourceQuestionId);
+            } else {
+                questions = jdbcTemplate.queryForList(
+                        "SELECT q.id, q.enunciado AS statement, q.options_json, q.correct_option, q.justificativa AS commentary, q.texto_apoio AS support_text, q.banca AS board, q.ano AS year " +
+                        "FROM study_questions q " +
+                        "JOIN (" + QuestionClassificationService.CURRENT_LINKS + ") qc ON qc.question_id = q.id " +
+                        "JOIN edital_topicos et ON et.id = qc.topic_id " +
+                        "WHERE qc.status = 'CONFIRMED' AND et.concurso_id = ? AND q.status = 'VALIDADA' " +
+                        "AND LOWER(et.assunto) = LOWER(?) ORDER BY q.id LIMIT 2",
+                        concId, top);
+            }
+        } else {
+            questions = jdbcTemplate.queryForList(
+                    "SELECT id, enunciado AS statement, options_json, correct_option, justificativa AS commentary, texto_apoio AS support_text, banca AS board, ano AS year FROM study_questions WHERE disciplina = ? AND assunto = ? AND status = 'VALIDADA' ORDER BY id LIMIT 2", disc, top);
+        }
 
         Map<String, Object> primeiraQuestao = new HashMap<>();
         Map<String, Object> segundaQuestao = new HashMap<>();
@@ -450,6 +484,8 @@ public class RevisionCalendarService {
             Map<String, Object> q1 = questions.get(0);
             primeiraQuestao.put("id", q1.get("id"));
             primeiraQuestao.put("statement", q1.get("statement"));
+            primeiraQuestao.put("optionsJson", q1.get("options_json"));
+            primeiraQuestao.put("correctOption", q1.get("correct_option"));
             primeiraQuestao.put("commentary", q1.get("commentary"));
             primeiraQuestao.put("board", q1.get("board"));
             primeiraQuestao.put("year", q1.get("year"));
@@ -497,19 +533,114 @@ public class RevisionCalendarService {
             String sessionId
     ) {
         double taxaAcerto = recuperouComSucesso ? (precisouExemplo ? 0.75 : 1.0) : 0.35;
+        if (revisionId != null && revisionId.startsWith("fsrs-") && learningEvidenceService != null) {
+            List<Map<String, Object>> fsrsRows = jdbcTemplate.queryForList(
+                    "SELECT source_id, status, data_agendada, intervalo_dias, justificativa_pedagogica FROM revision_calendar WHERE id = ?",
+                    revisionId
+            );
+            String qId = !fsrsRows.isEmpty() ? (String) fsrsRows.get(0).get("source_id") : null;
+            String eventKey = "rev-attempt:" + revisionId + ":" + (sessionId != null ? sessionId : "manual");
+            String payload;
+            String completePayload;
+            try {
+                payload = JSON.writeValueAsString(Map.of(
+                        "revisionId", revisionId,
+                        "recuperou", recuperouComSucesso,
+                        "confianca", nivelConfianca,
+                        "precisouExemplo", precisouExemplo,
+                        "tempoSegundos", tempoSegundos
+                ));
+                completePayload = JSON.writeValueAsString(Map.of(
+                        "revisionId", revisionId,
+                        "taxaAcerto", taxaAcerto,
+                        "authority", "FSRS"
+                ));
+            } catch (Exception ex) {
+                throw new IllegalStateException("Erro ao serializar evento de revisão", ex);
+            }
+            boolean firstAttempt = eventStoreRepository.appendEventOnce(
+                    eventKey,
+                    "RECOVERY_ATTEMPT_RECORDED",
+                    "REVISION",
+                    revisionId,
+                    sessionId != null ? sessionId : "manual",
+                    java.time.Instant.now(clock).toString(),
+                    payload
+            );
+            if (!firstAttempt) {
+                Map<String, Object> idempotent = new HashMap<>();
+                idempotent.put("success", true);
+                idempotent.put("alreadyCompleted", true);
+                idempotent.put("recuperouComSucesso", recuperouComSucesso);
+                idempotent.put("novoStatus", "CONCLUIDA");
+                idempotent.put("mensagem", "Revisão já concluída anteriormente; evento duplicado evitado.");
+                return idempotent;
+            }
+            boolean fsrsEligible = qId != null && !qId.isBlank() && !precisouExemplo && nivelConfianca != 1;
+            if (fsrsEligible) {
+                String attemptId = "rev-fsrs-" + revisionId + "-" + (sessionId != null ? sessionId : "manual");
+                learningEvidenceService.projectAttempt(
+                        attemptId, qId, java.time.Instant.now(clock),
+                        recuperouComSucesso, "REAL_STUDY", nivelConfianca, false, null
+                );
+            } else {
+                jdbcTemplate.update(
+                        "UPDATE revision_calendar SET status = 'CONCLUIDA', taxa_acerto_revisao = ?, concluida_em = CURRENT_TIMESTAMP WHERE id = ?",
+                        taxaAcerto, revisionId
+                );
+            }
+            eventStoreRepository.appendEventOnce(
+                    "rev-complete:" + revisionId + ":" + (sessionId != null ? sessionId : "manual"),
+                    "REVISION_COMPLETED",
+                    "REVISION",
+                    revisionId,
+                    sessionId != null ? sessionId : "manual",
+                    java.time.Instant.now(clock).toString(),
+                    completePayload
+            );
+            List<Map<String, Object>> updatedRows = jdbcTemplate.queryForList(
+                    "SELECT data_agendada, intervalo_dias, justificativa_pedagogica FROM revision_calendar WHERE id = ?",
+                    revisionId
+            );
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", true);
+            result.put("recuperouComSucesso", recuperouComSucesso);
+            result.put("taxaAcertoAtribuida", taxaAcerto);
+            result.put("novoStatus", fsrsEligible ? "REAGENDADA_FSRS" : "CONCLUIDA");
+            if (!updatedRows.isEmpty()) {
+                result.put("proximoIntervalo", updatedRows.get(0).get("intervalo_dias"));
+                result.put("dataAgendada", updatedRows.get(0).get("data_agendada"));
+                result.put("justificativaPedagogica", updatedRows.get(0).get("justificativa_pedagogica"));
+            }
+            result.put("proximoEstagio", "FSRS_ITEM");
+            result.put("mensagem", fsrsEligible
+                    ? "Evidência registrada e próximo intervalo recalculado pela autoridade FSRS."
+                    : "Evidência registrada (com pista/baixa confiança: sem promoção FSRS automática).");
+            return result;
+        }
+
         Map<String, Object> progression = completeRevisionWithDetails(revisionId, taxaAcerto, sessionId);
+        if (Boolean.TRUE.equals(progression.get("alreadyCompleted"))) {
+            Map<String, Object> idempotent = new HashMap<>();
+            idempotent.put("success", true);
+            idempotent.put("alreadyCompleted", true);
+            idempotent.put("recuperouComSucesso", recuperouComSucesso);
+            idempotent.put("novoStatus", "CONCLUIDA");
+            idempotent.put("mensagem", "Revisão já concluída anteriormente; evento duplicado evitado.");
+            return idempotent;
+        }
 
         String payload = String.format(Locale.US,
                 "{\"revisionId\":\"%s\",\"recuperou\":%b,\"confianca\":%d,\"precisouExemplo\":%b,\"tempoSegundos\":%d}",
                 revisionId, recuperouComSucesso, nivelConfianca, precisouExemplo, tempoSegundos
         );
-        eventStoreRepository.appendEvent(
+        eventStoreRepository.appendEventOnce(
+                "rev-attempt:" + revisionId,
                 "RECOVERY_ATTEMPT_RECORDED",
                 "REVISION",
                 revisionId,
                 sessionId != null ? sessionId : "manual",
-                1,
-                "v2",
+                java.time.Instant.now(clock).toString(),
                 payload
         );
 
@@ -549,6 +680,16 @@ public class RevisionCalendarService {
                 "UPDATE revision_calendar SET status = 'CONCLUIDA', taxa_acerto_revisao = ?, concluida_em = CURRENT_TIMESTAMP WHERE id = ? AND status = 'PENDENTE'",
                 acerto, revisionId
         );
+
+        if (updated == 0) {
+            Integer exists = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM revision_calendar WHERE id = ? AND status = 'CONCLUIDA'", Integer.class, revisionId);
+            if (exists != null && exists > 0) {
+                result.put("success", true);
+                result.put("alreadyCompleted", true);
+            }
+            return result;
+        }
 
         if (updated > 0) {
             result.put("success", true);
@@ -631,13 +772,13 @@ public class RevisionCalendarService {
                     "{\"revisionId\":\"%s\",\"taxaAcerto\":%.2f}",
                     revisionId, acerto
             );
-            eventStoreRepository.appendEvent(
+            eventStoreRepository.appendEventOnce(
+                    "rev-complete:" + revisionId,
                     "REVISION_COMPLETED",
                     "REVISION",
                     revisionId,
                     sessionId != null ? sessionId : "manual",
-                    1,
-                    "v2",
+                    java.time.Instant.now(clock).toString(),
                     payload
             );
         }

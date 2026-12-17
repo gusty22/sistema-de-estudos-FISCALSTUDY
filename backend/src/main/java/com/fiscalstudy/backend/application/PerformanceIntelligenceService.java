@@ -43,6 +43,11 @@ public class PerformanceIntelligenceService {
         """);
 
         List<Object> params = new ArrayList<>();
+        if (concursoId != null && !concursoId.isBlank()) {
+            sql.append(" AND EXISTS (SELECT 1 FROM (" + QuestionClassificationService.CURRENT_LINKS +
+                    ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.question_id = e.aggregate_id AND qc.status = 'CONFIRMED' AND et.concurso_id = ?)");
+            params.add(concursoId.trim());
+        }
         if (period != null && !period.isBlank()) {
             switch (period.toUpperCase().trim()) {
                 case "TODAY" -> sql.append(" AND e.occurred_at >= date('now', 'start of day')");
@@ -144,6 +149,12 @@ public class PerformanceIntelligenceService {
                 if (ssJson != null) {
                     try {
                         JsonNode sn = objectMapper.readTree(ssJson);
+                        if (concursoId != null && !concursoId.isBlank()) {
+                            String ssConcurso = sn.path("concursoId").asText("");
+                            if (!concursoId.trim().equals(ssConcurso)) {
+                                continue;
+                            }
+                        }
                         String act = sn.path("activityType").asText("HE");
                         if (!"QUESTOES".equalsIgnoreCase(act)) {
                             long durSec = sn.path("durationSeconds").asLong(0);
@@ -157,9 +168,9 @@ public class PerformanceIntelligenceService {
         // Consultar revisões executadas no SQLite
         int revisoesExecutadas = 0;
         try {
-            List<Map<String, Object>> revCount = LearningEventEligibility.query(jdbcTemplate, """
-                SELECT COUNT(*) as c FROM revision_agenda WHERE status = 'CONCLUIDA'
-            """);
+            List<Map<String, Object>> revCount = (concursoId != null && !concursoId.isBlank())
+                    ? jdbcTemplate.queryForList("SELECT COUNT(*) as c FROM revision_calendar WHERE status = 'CONCLUIDA' AND concurso_id = ?", concursoId.trim())
+                    : jdbcTemplate.queryForList("SELECT COUNT(*) as c FROM revision_calendar WHERE status = 'CONCLUIDA'");
             if (!revCount.isEmpty() && revCount.get(0).get("c") != null) {
                 revisoesExecutadas = ((Number) revCount.get(0).get("c")).intValue();
             }
@@ -372,16 +383,22 @@ public class PerformanceIntelligenceService {
         errosTax.put("E5_Desatencao", 0);
 
         try {
-            String sqlAttempts = """
+            StringBuilder sqlAttempts = new StringBuilder("""
                 SELECT e.aggregate_id, e.payload_json, e.occurred_at
                 FROM event_store e
                 LEFT JOIN study_questions q ON e.aggregate_id = q.id
                 WHERE e.event_type = 'ANSWER_SUBMITTED'
                   AND (q.disciplina = ? OR (? IS NULL AND q.disciplina IS NOT NULL))
                   AND (q.assunto = ? OR (? IS NULL AND q.assunto IS NOT NULL))
-                ORDER BY e.occurred_at ASC
-            """;
-            List<Map<String, Object>> attRows = LearningEventEligibility.query(jdbcTemplate, sqlAttempts, disciplina, disciplina, topico, topico);
+            """);
+            List<Object> attParams = new ArrayList<>(Arrays.asList(disciplina, disciplina, topico, topico));
+            if (concursoId != null && !concursoId.isBlank()) {
+                sqlAttempts.append(" AND EXISTS (SELECT 1 FROM (" + QuestionClassificationService.CURRENT_LINKS +
+                        ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.question_id = e.aggregate_id AND qc.status = 'CONFIRMED' AND et.concurso_id = ?)");
+                attParams.add(concursoId.trim());
+            }
+            sqlAttempts.append(" ORDER BY e.occurred_at ASC");
+            List<Map<String, Object>> attRows = LearningEventEligibility.query(jdbcTemplate, sqlAttempts.toString(), attParams.toArray());
             totalAttempts = attRows.size();
 
             Map<String,String> annotations=AttemptAnnotationView.latest(jdbcTemplate);
@@ -423,9 +440,19 @@ public class PerformanceIntelligenceService {
 
         // Consultar se há questões cadastradas para o tópico
         try {
-            List<Map<String, Object>> countQ = LearningEventEligibility.query(jdbcTemplate, """
-                SELECT COUNT(*) as c FROM study_questions WHERE disciplina = ? AND assunto = ?
-            """, disciplina, topico);
+            List<Map<String, Object>> countQ;
+            if (concursoId != null && !concursoId.isBlank()) {
+                countQ = jdbcTemplate.queryForList(
+                        "SELECT COUNT(DISTINCT q.id) as c FROM study_questions q " +
+                                "JOIN (" + QuestionClassificationService.CURRENT_LINKS + ") qc ON qc.question_id = q.id " +
+                                "JOIN edital_topicos et ON et.id = qc.topic_id " +
+                                "WHERE qc.status = 'CONFIRMED' AND et.concurso_id = ? AND et.disciplina = ? AND et.assunto = ?",
+                        concursoId.trim(), disciplina, topico);
+            } else {
+                countQ = jdbcTemplate.queryForList(
+                        "SELECT COUNT(*) as c FROM study_questions WHERE disciplina = ? AND assunto = ?",
+                        disciplina, topico);
+            }
             if (!countQ.isEmpty() && countQ.get(0).get("c") != null) {
                 int count = ((Number) countQ.get(0).get("c")).intValue();
                 if (count > 0 && uniqueQuestions == 0) uniqueQuestions = count;
@@ -435,14 +462,19 @@ public class PerformanceIntelligenceService {
         // Consultar materiais vinculados da tabela topic_material_links
         List<Map<String, Object>> materiais = new ArrayList<>();
         try {
-            String sqlMat = """
+            StringBuilder sqlMat = new StringBuilder("""
                 SELECT m.titulo, m.formato, l.pagina_inicio, l.pagina_fim, l.instrucoes_estudo
                 FROM topic_material_links l
                 JOIN study_materials m ON l.material_id = m.id
                 JOIN edital_topicos t ON l.topico_id = t.id
                 WHERE t.disciplina = ? AND t.assunto = ?
-            """;
-            List<Map<String, Object>> matRows = LearningEventEligibility.query(jdbcTemplate, sqlMat, disciplina, topico);
+            """);
+            List<Object> matParams = new ArrayList<>(Arrays.asList(disciplina, topico));
+            if (concursoId != null && !concursoId.isBlank()) {
+                sqlMat.append(" AND t.concurso_id = ?");
+                matParams.add(concursoId.trim());
+            }
+            List<Map<String, Object>> matRows = jdbcTemplate.queryForList(sqlMat.toString(), matParams.toArray());
             for (Map<String, Object> mr : matRows) {
                 Map<String, Object> matItem = new LinkedHashMap<>();
                 matItem.put("titulo", mr.get("titulo"));
@@ -527,13 +559,19 @@ public class PerformanceIntelligenceService {
         Map<String, int[]> discConfMap = new LinkedHashMap<>(); // [amostra, acertos, somaConfianca]
 
         try {
-            String calibSql = """
+            StringBuilder calibSql = new StringBuilder("""
                 SELECT e.payload_json, q.disciplina
                 FROM event_store e
                 LEFT JOIN study_questions q ON e.aggregate_id = q.id
                 WHERE e.event_type = 'ANSWER_SUBMITTED'
-            """;
-            List<Map<String, Object>> calibRows = LearningEventEligibility.query(jdbcTemplate, calibSql);
+            """);
+            List<Object> calibParams = new ArrayList<>();
+            if (concursoId != null && !concursoId.isBlank()) {
+                calibSql.append(" AND EXISTS (SELECT 1 FROM (" + QuestionClassificationService.CURRENT_LINKS +
+                        ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.question_id = e.aggregate_id AND qc.status = 'CONFIRMED' AND et.concurso_id = ?)");
+                calibParams.add(concursoId.trim());
+            }
+            List<Map<String, Object>> calibRows = LearningEventEligibility.query(jdbcTemplate, calibSql.toString(), calibParams.toArray());
 
             for (Map<String, Object> cr : calibRows) {
                 String pJson = (String) cr.get("payload_json");

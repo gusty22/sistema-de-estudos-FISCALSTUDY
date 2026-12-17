@@ -163,7 +163,12 @@ export interface SessionAttemptHistoryItem {
 
 const ERROR_TAXONOMIES = METACON_FEEDBACK_OPTIONS;
 
-const QuestionViewer: React.FC = () => {
+interface QuestionViewerProps {
+  activeConcurso?: { id: string; nome?: string } | null;
+  onBackToDashboard?: () => void;
+}
+
+const QuestionViewer: React.FC<QuestionViewerProps> = ({ activeConcurso, onBackToDashboard }) => {
   const { isSimplifiedMode } = useSimplifiedMode();
   const [sessionStarted, setSessionStarted] = useState(() => sessionStorage.getItem('fiscalstudy_sessionStarted') === 'true' || localStorage.getItem('fiscalstudy_active_question_session') !== null);
   const [sessionEnded, setSessionEnded] = useState(false);
@@ -700,6 +705,14 @@ const QuestionViewer: React.FC = () => {
 
   // Carrega Concursos e Disciplinas disponíveis
   useEffect(() => {
+    if (activeConcurso?.id && activeConcurso.id !== selectedConcursoId) {
+      setSelectedConcursoId(activeConcurso.id);
+      setSelectedDiscipline('');
+      setSelectedAssunto('');
+    }
+  }, [activeConcurso?.id]);
+
+  useEffect(() => {
     fetch('/api/v1/concursos')
       .then((res) => (res.ok ? res.json() : []))
       .then((data: ConcursoOption[]) => {
@@ -710,7 +723,8 @@ const QuestionViewer: React.FC = () => {
       })
       .catch(() => {});
 
-    fetch('/api/v1/questions/disciplines')
+    const concParam = selectedConcursoId ? `?concursoId=${encodeURIComponent(selectedConcursoId)}` : '';
+    fetch(`/api/v1/questions/disciplines${concParam}`)
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => setDisciplines(data || []))
       .catch(() => {});
@@ -719,7 +733,8 @@ const QuestionViewer: React.FC = () => {
   // Carrega Assuntos dinamicamente quando a disciplina mudar
   useEffect(() => {
     if (selectedDiscipline) {
-      fetch(`/api/v1/questions/assuntos?disciplina=${encodeURIComponent(selectedDiscipline)}`)
+      const concParam = selectedConcursoId ? `&concursoId=${encodeURIComponent(selectedConcursoId)}` : '';
+      fetch(`/api/v1/questions/assuntos?disciplina=${encodeURIComponent(selectedDiscipline)}${concParam}`)
         .then((res) => (res.ok ? res.json() : []))
         .then((data) => setAssuntos(data || []))
         .catch(() => setAssuntos([]));
@@ -727,7 +742,7 @@ const QuestionViewer: React.FC = () => {
       setAssuntos([]);
       setSelectedAssunto('');
     }
-  }, [selectedDiscipline]);
+  }, [selectedDiscipline, selectedConcursoId]);
 
   const resetQuestionInteractions = () => {
     pendingAttemptRef.current = null;
@@ -1380,6 +1395,9 @@ const QuestionViewer: React.FC = () => {
             setAnsweredMap({});
             setSessionQuestions([]);
             setCurrentQuestionIndex(0);
+            if (onBackToDashboard) {
+              onBackToDashboard();
+            }
           }}
           onIniciarRecuperacao={() => {
             setSessionEnded(false);

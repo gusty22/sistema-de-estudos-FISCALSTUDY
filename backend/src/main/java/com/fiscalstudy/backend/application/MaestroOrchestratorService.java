@@ -60,20 +60,20 @@ public class MaestroOrchestratorService {
         }
 
         // 2. Determinar Disponibilidade Real de Hoje
-        int tempoDisponivel = 120; // padrão saudável de 2h
-        if (tempoDisponivelMinutos != null && tempoDisponivelMinutos >= 30) {
-            tempoDisponivel = tempoDisponivelMinutos;
+        int tempoDisponivel = 120; // padrão saudável de 2h quando não há rotina nem parâmetro
+        if (tempoDisponivelMinutos != null) {
+            tempoDisponivel = Math.max(0, tempoDisponivelMinutos);
         } else if (studentRoutineService != null) {
             try {
                 int routineMin = studentRoutineService.getEffectiveMinutesForToday(concursoId);
-                if (routineMin >= 30) {
+                if (routineMin >= 0) {
                     tempoDisponivel = routineMin;
                 }
             } catch (Exception ignored) {}
         }
 
-        // Se ainda não fornecido explicitamente, verifica se há disponibilidade cadastrada no concurso
-        if ((tempoDisponivelMinutos == null || tempoDisponivelMinutos < 30) && (concursoId != null && !concursoId.isBlank() && !"undefined".equalsIgnoreCase(concursoId))) {
+        // Se ainda não fornecido explicitamente e não veio da rotina, verifica disponibilidade cadastrada no concurso
+        if (tempoDisponivelMinutos == null && tempoDisponivel == 120 && (concursoId != null && !concursoId.isBlank() && !"undefined".equalsIgnoreCase(concursoId))) {
             try {
                 List<Map<String, Object>> cRows = jdbcTemplate.queryForList("SELECT disponibilidade_json FROM concursos WHERE id = ?", concursoId.trim());
                 if (!cRows.isEmpty() && cRows.get(0).get("disponibilidade_json") != null) {
@@ -91,7 +91,7 @@ public class MaestroOrchestratorService {
                             case SUNDAY -> "domingo";
                         };
                         Object val = dias.get(ptDay);
-                        if (val instanceof Number n && n.doubleValue() > 0) {
+                        if (val instanceof Number n && n.doubleValue() >= 0) {
                             tempoDisponivel = (int) Math.round(n.doubleValue() * 60);
                         }
                     }
@@ -102,6 +102,7 @@ public class MaestroOrchestratorService {
         int tempoTotal = tempoDisponivel;
 
         if (concursoId == null) return emptyPlan(null, concursoNome, tempoDisponivel, "SELECIONE_CONCURSO", "Selecione um concurso para gerar um plano vinculado ao seu edital.");
+        if (tempoDisponivel == 0) return emptyPlan(concursoId, concursoNome, 0, "DIA_SEM_DISPONIBILIDADE", "Disponibilidade de hoje definida como 0 minutos. Nenhuma atividade programada; ajuste sua rotina quando puder estudar.");
 
         // 3. Telemetria Cognitiva Real: Checagem de flashcards, retenção e revisões do calendário
         int cardsAtrasados = 0;
@@ -116,19 +117,29 @@ public class MaestroOrchestratorService {
 
         int retencaoAtual = 0;
         int metaRetencao = 85;
+        boolean evidenciaInsuficiente = true;
         try {
-            List<Map<String, Object>> attempts = jdbcTemplate.queryForList(
-                    "SELECT payload_json FROM event_store WHERE event_type = 'ANSWER_SUBMITTED'"
+            List<Map<String, Object>> attempts = LearningEventEligibility.query(jdbcTemplate,
+                    "SELECT e.payload_json FROM event_store e WHERE e.event_type = 'ANSWER_SUBMITTED' " +
+                    "AND EXISTS (SELECT 1 FROM (" + QuestionClassificationService.CURRENT_LINKS +
+                    ") qc JOIN edital_topicos et ON et.id = qc.topic_id WHERE qc.question_id = e.aggregate_id AND qc.status = 'CONFIRMED' AND et.concurso_id = ?)",
+                    concursoId
             );
-            int tot = attempts.size();
+            int tot = 0;
             int ac = 0;
             for (Map<String, Object> r : attempts) {
                 String payload = (String) r.get("payload_json");
-                if (payload != null && payload.contains("\"isCorrect\":true")) {
-                    ac++;
-                }
+                if (payload == null) continue;
+                try {
+                    var node = objectMapper.readTree(payload);
+                    if ("ANULADA".equalsIgnoreCase(node.path("gabaritoStatus").asText(""))) continue;
+                    if (!node.hasNonNull("isCorrect")) continue;
+                    tot++;
+                    if (node.path("isCorrect").asBoolean(false)) ac++;
+                } catch (Exception ignored) {}
             }
             if (tot > 0) {
+                evidenciaInsuficiente = false;
                 retencaoAtual = Math.max(0, Math.min(100, (int) Math.round(((double) ac / tot) * 100)));
             }
         } catch (Exception ignored) {}
@@ -138,9 +149,10 @@ public class MaestroOrchestratorService {
         try {
             String revSql = "SELECT id, disciplina, topico, tipo_revisao, prioridade_score, justificativa_pedagogica " +
                     "FROM revision_calendar WHERE concurso_id = ? AND status = 'PENDENTE' AND data_agendada <= ? " +
-                    "ORDER BY prioridade_score DESC, data_agendada ASC LIMIT 2";
+                    "ORDER BY prioridade_score DESC, data_agendada ASC";
             pendingRevisions = new ArrayList<>(jdbcTemplate.queryForList(revSql, concursoId, todayStr));
         } catch (Exception ignored) {}
+        int totalPendingRevisions = pendingRevisions.size();
 
         // 4. Seleção Intercalada de Tópicos (Interleaving Cognitivo - Máximo 50-60 min por disciplina)
         int numBlocos = Math.max(1, (int) Math.round((double) tempoTotal / 60.0));
@@ -334,12 +346,16 @@ public class MaestroOrchestratorService {
         }
 
         int tempoCalculado = passos.stream().mapToInt(MaestroStepDTO::getDuracaoMinutos).sum();
+        int revisoesExcedentes = pendingRevisions.size();
 
         Map<String, Object> telemetria = new HashMap<>();
         telemetria.put("retencaoAtual", retencaoAtual);
+        telemetria.put("evidenciaInsuficiente", evidenciaInsuficiente);
         telemetria.put("metaRetencao", metaRetencao);
         telemetria.put("cardsAtrasados", cardsAtrasados);
         telemetria.put("revisoesInjetadas", revisoesInjetadasCount);
+        telemetria.put("revisoesPendentesTotal", totalPendingRevisions);
+        telemetria.put("revisoesExcedentes", revisoesExcedentes);
         telemetria.put("disciplinaPrincipal", disciplinaPrincipal);
         telemetria.put("assuntoPrincipal", assuntoPrincipal);
         telemetria.put("subassuntoPrincipal", subassuntoPrincipal);
@@ -352,8 +368,10 @@ public class MaestroOrchestratorService {
 
         if (revisoesInjetadasCount > 0) {
             telemetria.put("criterioDecaimento", revisoesInjetadasCount + (revisoesInjetadasCount == 1 ? " revisão foi injetada" : " revisões foram injetadas") + " no topo porque o algoritmo detectou pendência real de repetição espaçada.");
+        } else if (evidenciaInsuficiente) {
+            telemetria.put("criterioDecaimento", "Nenhuma revisão emergencial injetada hoje: sem evidências suficientes de respostas para estimar retenção.");
         } else {
-            telemetria.put("criterioDecaimento", "Nenhuma revisão emergencial injetada hoje: a retenção das disciplinas está dentro da margem de segurança (≥ 75%) e a repetição espaçada está em dia.");
+            telemetria.put("criterioDecaimento", "Nenhuma revisão emergencial injetada hoje: a acurácia observada está dentro da margem de segurança (≥ 75%) e a repetição espaçada está em dia.");
         }
 
         if (distinctDisciplinesList.size() > 1) {
@@ -421,6 +439,10 @@ public class MaestroOrchestratorService {
     }
 
     public void recordStepCompleted(String concursoId, int numeroPasso, String tipo, int duracaoMinutos) {
+        recordStepCompleted(concursoId, numeroPasso, tipo, duracaoMinutos, null);
+    }
+
+    public void recordStepCompleted(String concursoId, int numeroPasso, String tipo, int duracaoMinutos, String operationId) {
         Map<String, Object> payload = Map.of(
                 "concursoId", concursoId != null ? concursoId : "",
                 "numeroPasso", numeroPasso,
@@ -430,17 +452,29 @@ public class MaestroOrchestratorService {
         );
 
         String aggregateId = (concursoId != null && !concursoId.isBlank()) ? concursoId : "GLOBAL";
-        String sessionId = "SESSION_" + System.currentTimeMillis();
+        String sessionId = (operationId != null && !operationId.isBlank()) ? operationId : ("SESSION_" + System.currentTimeMillis());
 
-        eventStoreRepository.appendEvent(
-                "MAESTRO_STEP_COMPLETED",
-                "MAESTRO",
-                aggregateId,
-                sessionId,
-                1,
-                "1.0",
-                toJson(payload)
-        );
+        if (operationId != null && !operationId.isBlank()) {
+            eventStoreRepository.appendEventOnce(
+                    "maestro-step:" + operationId,
+                    "MAESTRO_STEP_COMPLETED",
+                    "MAESTRO",
+                    aggregateId,
+                    sessionId,
+                    Instant.now().toString(),
+                    toJson(payload)
+            );
+        } else {
+            eventStoreRepository.appendEvent(
+                    "MAESTRO_STEP_COMPLETED",
+                    "MAESTRO",
+                    aggregateId,
+                    sessionId,
+                    1,
+                    "1.0",
+                    toJson(payload)
+            );
+        }
         logger.info("Passo {} do Maestro concluído ({}, {} min) registrado no event_store imutável.", numeroPasso, tipo, duracaoMinutos);
     }
 
