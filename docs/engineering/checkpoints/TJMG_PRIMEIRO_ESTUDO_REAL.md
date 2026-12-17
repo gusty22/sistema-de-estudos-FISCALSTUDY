@@ -13,7 +13,7 @@ Este roteiro orienta o início do uso pessoal diário do FiscalStudy para prepar
    - Com o launcher conjunto, obtenha o token temporário do campo `token` em `runtime.json`, no diretório de artefatos do ambiente pessoal, e informe-o apenas na interface (`Importar Provas/PDFs` → `Token administrativo` → `🔑 Aplicar Token`). Esse arquivo local não deve ser versionado. Na inicialização manual de desenvolvimento, configure o token conforme o perfil utilizado; não combine instruções de portas e variáveis de launchers diferentes.
    - Nunca versione tokens no Git nem os exponha em variáveis `VITE_*`.
 3. **Backup prévio:**
-   - Antes da primeira carga real de edital ou questões, gere um backup físico íntegro (`Configurações` → `Backup`).
+   - Antes da primeira carga real de edital ou questões, gere um backup físico íntegro (`Configurações` → `Dados & Backup` → informe o token administrativo local → `Carregar dados administrativos` → `📦 Criar Backup Consistente Agora`).
 
 ---
 

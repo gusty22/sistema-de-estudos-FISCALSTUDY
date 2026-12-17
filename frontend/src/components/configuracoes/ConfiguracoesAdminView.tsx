@@ -18,6 +18,13 @@ import {
 } from 'lucide-react';
 import './ConfiguracoesAdminView.css';
 import { saveStudyPreferences } from '../../utils/studyPreferences';
+import {
+  adminFetch as adminFetchWithToken,
+  createBackupRequest,
+  listBackupsRequest,
+  restoreBackupRequest,
+  verifyIntegrityRequest,
+} from '../../utils/backupAdmin';
 
 export interface ConfiguracoesAdminViewProps {
   onNavigateToTab?: (tab: string) => void;
@@ -30,12 +37,7 @@ export const ConfiguracoesAdminView: React.FC<ConfiguracoesAdminViewProps> = ({
 
   const [adminToken, setAdminToken] = useState('');
   const [adminError, setAdminError] = useState<string | null>(null);
-  const adminFetch = (url: string, init: RequestInit = {}) => fetch(url, {
-    ...init, headers: { ...init.headers, 'X-FiscalStudy-Admin-Token': adminToken }
-  }).then(response => {
-    if (!response.ok) throw new Error('Operação administrativa recusada (HTTP ' + response.status + '). Confira o token configurado no servidor.');
-    return response;
-  });
+  const adminFetch = (url: string, init: RequestInit = {}) => adminFetchWithToken(url, adminToken, init);
 
   // T36: Configurações
   const [settings, setSettings] = useState<any>(null);
@@ -75,14 +77,14 @@ export const ConfiguracoesAdminView: React.FC<ConfiguracoesAdminViewProps> = ({
 
   const loadBackupData = () => {
     adminFetch('/api/v1/system/backup/overview')
-      .then(res => res.ok ? res.json() : null)
+      .then(res => res.json())
       .then(data => {
         if (data) setBackupOverview(data);
       }).catch(error => setAdminError(error.message));
 
-    fetch('/api/v1/system/backup/list')
-      .then(res => res.ok ? res.json() : [])
-      .then(list => setBackupsList(list)).catch(error => setAdminError(error.message));
+    listBackupsRequest(adminToken)
+      .then(list => setBackupsList(list))
+      .catch(error => setAdminError(error.message));
   };
 
   const loadIntegrations = () => {
@@ -128,22 +130,14 @@ export const ConfiguracoesAdminView: React.FC<ConfiguracoesAdminViewProps> = ({
   const handleCreateBackup = async () => {
     setIsCreatingBackup(true);
     setBackupActionMsg(null);
+    setAdminError(null);
     try {
-      const res = await fetch('/api/v1/system/backup/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: backupLabel.trim() || 'MANUAL' })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setBackupActionMsg(`✓ Backup consistente gerado com sucesso: ${data.filename} (${data.sizeFormatted})`);
-        setBackupLabel('');
-        loadBackupData();
-      } else {
-        setBackupActionMsg(`Erro: ${data.error || 'Falha ao gerar backup.'}`);
-      }
+      const data = await createBackupRequest(adminToken, backupLabel);
+      setBackupActionMsg(`✓ Backup consistente gerado com sucesso: ${data.filename} (${data.sizeFormatted})`);
+      setBackupLabel('');
+      loadBackupData();
     } catch (err: any) {
-      setBackupActionMsg(`Falha de conexão: ${err.message}`);
+      setBackupActionMsg(`Erro: ${err.message}`);
     } finally {
       setIsCreatingBackup(false);
       setTimeout(() => setBackupActionMsg(null), 6000);
@@ -153,9 +147,9 @@ export const ConfiguracoesAdminView: React.FC<ConfiguracoesAdminViewProps> = ({
   const handleVerifyIntegrity = async () => {
     setIsVerifyingIntegrity(true);
     setIntegrityResult(null);
+    setAdminError(null);
     try {
-      const res = await fetch('/api/v1/system/backup/verify', { method: 'POST' });
-      const data = await res.json();
+      const data = await verifyIntegrityRequest(adminToken);
       setIntegrityResult(data);
     } catch (err: any) {
       setIntegrityResult({ status: 'ERRO', message: err.message, healthy: false });
@@ -167,22 +161,14 @@ export const ConfiguracoesAdminView: React.FC<ConfiguracoesAdminViewProps> = ({
   const handleExecuteRestore = async () => {
     if (!restoreCandidate) return;
     setIsRestoring(true);
+    setAdminError(null);
     try {
-      const res = await fetch('/api/v1/system/backup/restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename: restoreCandidate })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setBackupActionMsg(`✓ Banco restaurado preparado e verificado: ${data.restoredPath || data.preparedPath || data.filename}. O banco atual não foi substituído; é necessário configurar o caminho e reiniciar com o aplicativo parado.`);
-        setRestoreCandidate(null);
-        loadBackupData();
-      } else {
-        setBackupActionMsg(`Erro na restauração: ${data.error}`);
-      }
+      const data = await restoreBackupRequest(adminToken, restoreCandidate);
+      setBackupActionMsg(`✓ Banco restaurado preparado e verificado: ${data.resolvedPreparedPath}. O banco atual não foi substituído; é necessário configurar o caminho e reiniciar com o aplicativo parado.`);
+      setRestoreCandidate(null);
+      loadBackupData();
     } catch (err: any) {
-      setBackupActionMsg(`Erro ao conectar: ${err.message}`);
+      setBackupActionMsg(`Erro na restauração: ${err.message}`);
     } finally {
       setIsRestoring(false);
     }
@@ -605,7 +591,7 @@ export const ConfiguracoesAdminView: React.FC<ConfiguracoesAdminViewProps> = ({
               <span className="stat-title">Banco Operacional Principal</span>
               <span className="stat-value">{backupOverview?.mainDatabaseSizeFormatted || '0 MB'}</span>
               <span className="stat-desc" title={backupOverview?.databaseLocation}>
-                {backupOverview?.databaseLocation ? backupOverview.databaseLocation.split('\\').pop() : 'db/fiscalstudy.db'}
+                {backupOverview?.databaseLocation ? backupOverview.databaseLocation.split(/[\\/]/).pop() : 'db/fiscalstudy.db'}
               </span>
             </div>
 
